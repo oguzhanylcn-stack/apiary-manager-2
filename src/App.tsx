@@ -47,6 +47,24 @@ type Queen = {
   notes: string | null;
 };
 
+type Inspection = {
+  id: string;
+  colony_id: string;
+  inspected_at: string;
+  queen_seen: boolean;
+  Eggs_seen: boolean;
+  Larvae_seen: boolean;
+  capped_brood_seen: boolean;
+  bee_frames: number | null;
+  brood_fames: number | null;
+  honey_frames: number | null;
+  pollen_farmes: number | null;
+  temperament: string | null;
+  weather: string | null;
+  notes: string | null;
+  voice_transcript: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -105,6 +123,23 @@ const emptyQueen = {
   notes: "",
 };
 
+const emptyInspection = {
+  colony_id: "",
+  inspected_at: new Date().toISOString().slice(0, 10),
+  queen_seen: true,
+  Eggs_seen: false,
+  Larvae_seen: false,
+  capped_brood_seen: false,
+  bee_frames: "0",
+  brood_fames: "0",
+  honey_frames: "0",
+  pollen_farmes: "0",
+  temperament: "2",
+  weather: "",
+  notes: "",
+  voice_transcript: "",
+};
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,22 +154,26 @@ export default function App() {
   const [hives, setHives] = useState<Hive[]>([]);
   const [colonies, setColonies] = useState<Colony[]>([]);
   const [queens, setQueens] = useState<Queen[]>([]);
+  const [inspections, setInspections] = useState<Inspection[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
   const [hiveForm, setHiveForm] = useState(emptyHive);
   const [colonyForm, setColonyForm] = useState(emptyColony);
   const [queenForm, setQueenForm] = useState(emptyQueen);
+  const [inspectionForm, setInspectionForm] = useState(emptyInspection);
 
   const [editingApiary, setEditingApiary] = useState<string | null>(null);
   const [editingHive, setEditingHive] = useState<string | null>(null);
   const [editingColony, setEditingColony] = useState<string | null>(null);
   const [editingQueen, setEditingQueen] = useState<string | null>(null);
+  const [editingInspection, setEditingInspection] = useState<string | null>(null);
 
   const [showApiaryForm, setShowApiaryForm] = useState(false);
   const [showHiveForm, setShowHiveForm] = useState(false);
   const [showColonyForm, setShowColonyForm] = useState(false);
   const [showQueenForm, setShowQueenForm] = useState(false);
+  const [showInspectionForm, setShowInspectionForm] = useState(false);
 
   const [notice, setNotice] = useState("");
 
@@ -159,19 +198,26 @@ export default function App() {
       setHives([]);
       setColonies([]);
       setQueens([]);
+      setInspections([]);
     }
   }, [session?.user.id]);
 
   async function refreshData() {
     setDataLoading(true);
 
-    const [apiaryResult, hiveResult, colonyResult, queenResult] =
-      await Promise.all([
-        supabase.from("apiaries").select("*").order("created_at"),
-        supabase.from("hives").select("*").order("hive_number"),
-        supabase.from("colonies").select("*").order("created_at"),
-        supabase.from("queens").select("*").order("created_at"),
-      ]);
+    const [
+      apiaryResult,
+      hiveResult,
+      colonyResult,
+      queenResult,
+      inspectionResult,
+    ] = await Promise.all([
+      supabase.from("apiaries").select("*").order("created_at"),
+      supabase.from("hives").select("*").order("hive_number"),
+      supabase.from("colonies").select("*").order("created_at"),
+      supabase.from("queens").select("*").order("created_at"),
+      supabase.from("inspections").select("*").order("inspected_at", { ascending: false }),
+    ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
     else setApiaries((apiaryResult.data || []) as Apiary[]);
@@ -184,6 +230,9 @@ export default function App() {
 
     if (queenResult.error) setNotice(queenResult.error.message);
     else setQueens((queenResult.data || []) as Queen[]);
+
+    if (inspectionResult.error) setNotice(inspectionResult.error.message);
+    else setInspections((inspectionResult.data || []) as Inspection[]);
 
     setDataLoading(false);
   }
@@ -198,9 +247,7 @@ export default function App() {
 
     if (result.error) setMessage(result.error.message);
     else if (isSignup)
-      setMessage(
-        "Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunuzu kontrol edin."
-      );
+      setMessage("Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunuzu kontrol edin.");
 
     setBusy(false);
   }
@@ -241,9 +288,7 @@ export default function App() {
     const payload = {
       name: apiaryForm.name.trim(),
       location: apiaryForm.location,
-      altitude_m: apiaryForm.altitude_m
-        ? Number(apiaryForm.altitude_m)
-        : null,
+      altitude_m: apiaryForm.altitude_m ? Number(apiaryForm.altitude_m) : null,
       flora: apiaryForm.flora,
       notes: apiaryForm.notes,
       user_id: session?.user.id,
@@ -266,16 +311,12 @@ export default function App() {
   }
 
   async function deleteApiary(id: string) {
-    if (!window.confirm("Bu arılığı silmek istediğinize emin misiniz?"))
-      return;
-
+    if (!window.confirm("Bu arılığı silmek istediğinize emin misiniz?")) return;
     const result = await supabase.from("apiaries").delete().eq("id", id);
-
     if (result.error) {
       notify("Arılık silinemedi: " + result.error.message);
       return;
     }
-
     await refreshData();
     notify("Arılık silindi.");
   }
@@ -294,8 +335,7 @@ export default function App() {
       hive_type: item.hive_type || "Langstroth",
       brand: item.brand || "",
       status: item.status || "Aktif",
-      installed_at:
-        (item as Hive & { installed_at?: string }).installed_at || "",
+      installed_at: (item as Hive & { installed_at?: string }).installed_at || "",
       notes: (item as Hive & { notes?: string }).notes || "",
     });
     setShowHiveForm(true);
@@ -310,8 +350,7 @@ export default function App() {
     const duplicate = hives.some(
       (h) =>
         h.apiary_id === hiveForm.apiary_id &&
-        h.hive_number.toLowerCase() ===
-          hiveForm.hive_number.trim().toLowerCase() &&
+        h.hive_number.toLowerCase() === hiveForm.hive_number.trim().toLowerCase() &&
         h.id !== editingHive
     );
 
@@ -348,26 +387,19 @@ export default function App() {
   }
 
   async function deleteHive(id: string) {
-    if (!window.confirm("Bu kovanı silmek istediğinize emin misiniz?"))
-      return;
-
+    if (!window.confirm("Bu kovanı silmek istediğinize emin misiniz?")) return;
     const result = await supabase.from("hives").delete().eq("id", id);
-
     if (result.error) {
       notify("Kovan silinemedi: " + result.error.message);
       return;
     }
-
     await refreshData();
     notify("Kovan silindi.");
   }
 
   function openNewColony() {
     setEditingColony(null);
-    setColonyForm({
-      ...emptyColony,
-      apiary_id: apiaries[0]?.id || "",
-    });
+    setColonyForm({ ...emptyColony, apiary_id: apiaries[0]?.id || "" });
     setShowColonyForm(true);
   }
 
@@ -402,12 +434,8 @@ export default function App() {
       colony_code: colonyForm.colony_code.trim(),
       status: colonyForm.status,
       strength: colonyForm.strength ? Number(colonyForm.strength) : null,
-      bee_frames: colonyForm.bee_frames
-        ? Number(colonyForm.bee_frames)
-        : 0,
-      brood_frames: colonyForm.brood_frames
-        ? Number(colonyForm.brood_frames)
-        : 0,
+      bee_frames: colonyForm.bee_frames ? Number(colonyForm.bee_frames) : 0,
+      brood_frames: colonyForm.brood_frames ? Number(colonyForm.brood_frames) : 0,
       started_at: colonyForm.started_at || null,
       origin: colonyForm.origin,
       notes: colonyForm.notes,
@@ -431,26 +459,19 @@ export default function App() {
   }
 
   async function deleteColony(id: string) {
-    if (!window.confirm("Bu koloniyi silmek istediğinize emin misiniz?"))
-      return;
-
+    if (!window.confirm("Bu koloniyi silmek istediğinize emin misiniz?")) return;
     const result = await supabase.from("colonies").delete().eq("id", id);
-
     if (result.error) {
       notify("Koloni silinemedi: " + result.error.message);
       return;
     }
-
     await refreshData();
     notify("Koloni silindi.");
   }
 
   function openNewQueen() {
     setEditingQueen(null);
-    setQueenForm({
-      ...emptyQueen,
-      colony_id: colonies[0]?.id || "",
-    });
+    setQueenForm({ ...emptyQueen, colony_id: colonies[0]?.id || "" });
     setShowQueenForm(true);
   }
 
@@ -479,9 +500,7 @@ export default function App() {
       colony_id: queenForm.colony_id,
       breed: queenForm.breed || null,
       marking: queenForm.marking || null,
-      birth_year: queenForm.birth_year
-        ? Number(queenForm.birth_year)
-        : null,
+      birth_year: queenForm.birth_year ? Number(queenForm.birth_year) : null,
       source: queenForm.source || null,
       introduced_on: queenForm.introduced_on || null,
       status: queenForm.status || "active",
@@ -506,23 +525,101 @@ export default function App() {
   }
 
   async function deleteQueen(id: string) {
-    if (!window.confirm("Bu ana arı kaydını silmek istediğinize emin misiniz?"))
-      return;
-
+    if (!window.confirm("Bu ana arı kaydını silmek istediğinize emin misiniz?")) return;
     const result = await supabase.from("queens").delete().eq("id", id);
-
     if (result.error) {
       notify("Ana arı silinemedi: " + result.error.message);
       return;
     }
-
     await refreshData();
     notify("Ana arı kaydı silindi.");
   }
 
-  const selectedHives = hives.filter(
-    (h) => h.apiary_id === colonyForm.apiary_id
-  );
+  // KOLONİ KONTROLLERİ
+
+  function openNewInspection() {
+    setEditingInspection(null);
+    setInspectionForm({
+      ...emptyInspection,
+      colony_id: colonies[0]?.id || "",
+      inspected_at: new Date().toISOString().slice(0, 10),
+    });
+    setShowInspectionForm(true);
+  }
+
+  function openEditInspection(item: Inspection) {
+    setEditingInspection(item.id);
+    setInspectionForm({
+      colony_id: item.colony_id || "",
+      inspected_at: item.inspected_at?.slice(0, 10) || "",
+      queen_seen: item.queen_seen ?? false,
+      Eggs_seen: item.Eggs_seen ?? false,
+      Larvae_seen: item.Larvae_seen ?? false,
+      capped_brood_seen: item.capped_brood_seen ?? false,
+      bee_frames: item.bee_frames?.toString() || "0",
+      brood_fames: item.brood_fames?.toString() || "0",
+      honey_frames: item.honey_frames?.toString() || "0",
+      pollen_farmes: item.pollen_farmes?.toString() || "0",
+      temperament: item.temperament || "2",
+      weather: item.weather || "",
+      notes: item.notes || "",
+      voice_transcript: item.voice_transcript || "",
+    });
+    setShowInspectionForm(true);
+  }
+
+  async function saveInspection() {
+    if (!inspectionForm.colony_id || !inspectionForm.inspected_at) {
+      notify("Koloni ve kontrol tarihi zorunludur.");
+      return;
+    }
+
+    const payload = {
+      colony_id: inspectionForm.colony_id,
+      inspected_at: inspectionForm.inspected_at,
+      queen_seen: inspectionForm.queen_seen,
+      Eggs_seen: inspectionForm.Eggs_seen,
+      Larvae_seen: inspectionForm.Larvae_seen,
+      capped_brood_seen: inspectionForm.capped_brood_seen,
+      bee_frames: Number(inspectionForm.bee_frames) || 0,
+      brood_fames: Number(inspectionForm.brood_fames) || 0,
+      honey_frames: Number(inspectionForm.honey_frames) || 0,
+      pollen_farmes: Number(inspectionForm.pollen_farmes) || 0,
+      temperament: inspectionForm.temperament,
+      weather: inspectionForm.weather || null,
+      notes: inspectionForm.notes || null,
+      voice_transcript: inspectionForm.voice_transcript || null,
+      user_id: session?.user.id,
+    };
+
+    const result = editingInspection
+      ? await supabase.from("inspections").update(payload).eq("id", editingInspection)
+      : await supabase.from("inspections").insert(payload);
+
+    if (result.error) {
+      notify("Kontrol kaydedilemedi: " + result.error.message);
+      return;
+    }
+
+    setShowInspectionForm(false);
+    setInspectionForm(emptyInspection);
+    setEditingInspection(null);
+    await refreshData();
+    notify("Koloni kontrolü kaydedildi.");
+  }
+
+  async function deleteInspection(id: string) {
+    if (!window.confirm("Bu kontrol kaydını silmek istediğinize emin misiniz?")) return;
+    const result = await supabase.from("inspections").delete().eq("id", id);
+    if (result.error) {
+      notify("Kontrol silinemedi: " + result.error.message);
+      return;
+    }
+    await refreshData();
+    notify("Kontrol kaydı silindi.");
+  }
+
+  const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
 
   if (loading) {
     return <div className="loading-screen">Apiary Manager yükleniyor...</div>;
@@ -534,33 +631,14 @@ export default function App() {
         <div className="auth-card">
           <h1>Apiary Manager 2.0</h1>
           <p>Arıcılık yönetim sistemi</p>
-
           <label>E-posta</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="E-posta adresiniz"
-          />
-
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-posta adresiniz" />
           <label>Şifre</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Şifreniz"
-          />
-
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Şifreniz" />
           {message && <p>{message}</p>}
-
-          <button
-            className="auth-submit"
-            onClick={handleAuth}
-            disabled={busy}
-          >
+          <button className="auth-submit" onClick={handleAuth} disabled={busy}>
             {busy ? "Bekleyin..." : isSignup ? "Kayıt Ol" : "Giriş Yap"}
           </button>
-
           <p>
             {isSignup ? "Zaten hesabınız var mı?" : "Hesabınız yok mu?"}{" "}
             <button onClick={() => setIsSignup(!isSignup)}>
@@ -577,27 +655,15 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon">🐝</div>
-          <div>
-            <strong>Apiary Manager</strong>
-            <small>2.0</small>
-          </div>
+          <div><strong>Apiary Manager</strong><small>2.0</small></div>
         </div>
-
         <div className="menu-caption">YÖNETİM</div>
-
         {menu.map((item) => (
-          <button
-            key={item.id}
-            className={`nav-item ${active === item.id ? "active" : ""}`}
-            onClick={() => setActive(item.id)}
-          >
+          <button key={item.id} className={`nav-item ${active === item.id ? "active" : ""}`} onClick={() => setActive(item.id)}>
             {item.label}
           </button>
         ))}
-
-        <button className="logout-button" onClick={handleLogout}>
-          Çıkış Yap
-        </button>
+        <button className="logout-button" onClick={handleLogout}>Çıkış Yap</button>
       </aside>
 
       <main className="main-area">
@@ -611,80 +677,32 @@ export default function App() {
 
         <section className="content">
           {notice && <div className="notice">{notice}</div>}
-
           {dataLoading && <p>Veriler yükleniyor...</p>}
 
           {active === "dashboard" && (
             <>
               <div className="welcome">
                 <h2>Arılığınıza hoş geldiniz</h2>
-                <p>
-                  Arılıklarınızı, kovanlarınızı ve kolonilerinizi tek yerden
-                  yönetin.
-                </p>
+                <p>Arılıklarınızı, kovanlarınızı ve kolonilerinizi tek yerden yönetin.</p>
               </div>
-
               <div className="stats-grid">
-                <div className="stat-card">
-                  <span>Arılık Sayısı</span>
-                  <strong>{apiaries.length}</strong>
-                </div>
-                <div className="stat-card">
-                  <span>Kovan Sayısı</span>
-                  <strong>{hives.length}</strong>
-                </div>
-                <div className="stat-card">
-                  <span>Koloni Sayısı</span>
-                  <strong>{colonies.length}</strong>
-                </div>
-                <div className="stat-card">
-                  <span>Aktif Koloni</span>
-                  <strong>
-                    {colonies.filter((c) => c.status === "active").length}
-                  </strong>
-                </div>
+                <div className="stat-card"><span>Arılık Sayısı</span><strong>{apiaries.length}</strong></div>
+                <div className="stat-card"><span>Kovan Sayısı</span><strong>{hives.length}</strong></div>
+                <div className="stat-card"><span>Koloni Sayısı</span><strong>{colonies.length}</strong></div>
+                <div className="stat-card"><span>Aktif Koloni</span><strong>{colonies.filter((c) => c.status === "active").length}</strong></div>
               </div>
-
               <div className="dashboard-grid">
                 <div className="panel">
                   <h3>Hızlı İşlemler</h3>
-                  <button
-                    className="quick-link"
-                    onClick={() => setActive("apiaries")}
-                  >
-                    Arılıkları Yönet
-                  </button>
-                  <button
-                    className="quick-link"
-                    onClick={() => setActive("hives")}
-                  >
-                    Kovanları Yönet
-                  </button>
-                  <button
-                    className="quick-link"
-                    onClick={() => setActive("colonies")}
-                  >
-                    Kolonileri Yönet
-                  </button>
-                  <button
-                    className="quick-link"
-                    onClick={() => setActive("queens")}
-                  >
-                    Ana Arıları Yönet
-                  </button>
+                  <button className="quick-link" onClick={() => setActive("apiaries")}>Arılıkları Yönet</button>
+                  <button className="quick-link" onClick={() => setActive("hives")}>Kovanları Yönet</button>
+                  <button className="quick-link" onClick={() => setActive("colonies")}>Kolonileri Yönet</button>
+                  <button className="quick-link" onClick={() => setActive("queens")}>Ana Arıları Yönet</button>
+                  <button className="quick-link" onClick={() => setActive("inspections")}>Koloni Kontrolleri</button>
                 </div>
-
                 <div className="panel">
                   <h3>Arılık Özeti</h3>
-                  {apiaries.length === 0 ? (
-                    <p>Henüz arılık eklenmemiş.</p>
-                  ) : (
-                    apiaries.map((a) => (
-                      <p key={a.id}>
-                        <strong>{a.name}</strong> — {a.location}
-                      </p>
-                    ))
-                  )}
+                  {apiaries.length === 0 ? <p>Henüz arılık eklenmemiş.</p> : apiaries.map((a) => <p key={a.id}><strong>{a.name}</strong> — {a.location}</p>)}
                 </div>
               </div>
             </>
@@ -693,85 +711,26 @@ export default function App() {
           {active === "apiaries" && (
             <>
               <div className="module-heading">
-                <div>
-                  <h2>Arılıklar</h2>
-                  <p>Arılık alanlarınızı yönetin.</p>
-                </div>
-                <button
-                  className="apiary-primary-button"
-                  onClick={openNewApiary}
-                >
-                  + Yeni Arılık Ekle
-                </button>
+                <div><h2>Arılıklar</h2><p>Arılık alanlarınızı yönetin.</p></div>
+                <button className="apiary-primary-button" onClick={openNewApiary}>+ Yeni Arılık Ekle</button>
               </div>
-
               {showApiaryForm && (
                 <div className="apiary-form">
                   <h3>{editingApiary ? "Arılığı Düzenle" : "Yeni Arılık"}</h3>
-                  <label>Arılık Adı</label>
-                  <input
-                    value={apiaryForm.name}
-                    onChange={(e) =>
-                      setApiaryForm({ ...apiaryForm, name: e.target.value })
-                    }
-                  />
-                  <label>Konum</label>
-                  <input
-                    value={apiaryForm.location}
-                    onChange={(e) =>
-                      setApiaryForm({ ...apiaryForm, location: e.target.value })
-                    }
-                  />
-                  <label>Rakım (metre)</label>
-                  <input
-                    type="number"
-                    value={apiaryForm.altitude_m}
-                    onChange={(e) =>
-                      setApiaryForm({
-                        ...apiaryForm,
-                        altitude_m: e.target.value,
-                      })
-                    }
-                  />
-                  <label>Flora</label>
-                  <textarea
-                    value={apiaryForm.flora}
-                    onChange={(e) =>
-                      setApiaryForm({ ...apiaryForm, flora: e.target.value })
-                    }
-                  />
-                  <label>Notlar</label>
-                  <textarea
-                    value={apiaryForm.notes}
-                    onChange={(e) =>
-                      setApiaryForm({ ...apiaryForm, notes: e.target.value })
-                    }
-                  />
-                  <button
-                    className="apiary-primary-button"
-                    onClick={saveApiary}
-                  >
-                    Kaydet
-                  </button>
-                  <button
-                    className="back-button"
-                    onClick={() => setShowApiaryForm(false)}
-                  >
-                    Vazgeç
-                  </button>
+                  <label>Arılık Adı</label><input value={apiaryForm.name} onChange={(e) => setApiaryForm({ ...apiaryForm, name: e.target.value })} />
+                  <label>Konum</label><input value={apiaryForm.location} onChange={(e) => setApiaryForm({ ...apiaryForm, location: e.target.value })} />
+                  <label>Rakım (metre)</label><input type="number" value={apiaryForm.altitude_m} onChange={(e) => setApiaryForm({ ...apiaryForm, altitude_m: e.target.value })} />
+                  <label>Flora</label><textarea value={apiaryForm.flora} onChange={(e) => setApiaryForm({ ...apiaryForm, flora: e.target.value })} />
+                  <label>Notlar</label><textarea value={apiaryForm.notes} onChange={(e) => setApiaryForm({ ...apiaryForm, notes: e.target.value })} />
+                  <button className="apiary-primary-button" onClick={saveApiary}>Kaydet</button>
+                  <button className="back-button" onClick={() => setShowApiaryForm(false)}>Vazgeç</button>
                 </div>
               )}
-
               <div className="apiary-grid">
                 {apiaries.map((item) => (
                   <div className="apiary-card" key={item.id}>
-                    <h3>{item.name}</h3>
-                    <p>{item.location}</p>
-                    <p>Rakım: {item.altitude_m ?? "-"} m</p>
-                    <p>Flora: {item.flora || "-"}</p>
-                    <button onClick={() => openEditApiary(item)}>
-                      Düzenle
-                    </button>
+                    <h3>{item.name}</h3><p>{item.location}</p><p>Rakım: {item.altitude_m ?? "-"} m</p><p>Flora: {item.flora || "-"}</p>
+                    <button onClick={() => openEditApiary(item)}>Düzenle</button>
                     <button onClick={() => deleteApiary(item.id)}>Sil</button>
                   </div>
                 ))}
@@ -783,119 +742,40 @@ export default function App() {
           {active === "hives" && (
             <>
               <div className="module-heading">
-                <div>
-                  <h2>Kovanlar</h2>
-                  <p>Fiziksel kovanlarınızı yönetin.</p>
-                </div>
-                <button
-                  className="apiary-primary-button"
-                  onClick={openNewHive}
-                >
-                  + Yeni Kovan Ekle
-                </button>
+                <div><h2>Kovanlar</h2><p>Fiziksel kovanlarınızı yönetin.</p></div>
+                <button className="apiary-primary-button" onClick={openNewHive}>+ Yeni Kovan Ekle</button>
               </div>
-
               {showHiveForm && (
                 <div className="apiary-form">
                   <h3>{editingHive ? "Kovanı Düzenle" : "Yeni Kovan"}</h3>
                   <label>Arılık</label>
-                  <select
-                    value={hiveForm.apiary_id}
-                    onChange={(e) =>
-                      setHiveForm({ ...hiveForm, apiary_id: e.target.value })
-                    }
-                  >
+                  <select value={hiveForm.apiary_id} onChange={(e) => setHiveForm({ ...hiveForm, apiary_id: e.target.value })}>
                     <option value="">Arılık seçin</option>
-                    {apiaries.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
+                    {apiaries.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
-                  <label>Kovan Numarası</label>
-                  <input
-                    value={hiveForm.hive_number}
-                    onChange={(e) =>
-                      setHiveForm({
-                        ...hiveForm,
-                        hive_number: e.target.value,
-                      })
-                    }
-                  />
+                  <label>Kovan Numarası</label><input value={hiveForm.hive_number} onChange={(e) => setHiveForm({ ...hiveForm, hive_number: e.target.value })} />
                   <label>Kovan Tipi</label>
-                  <select
-                    value={hiveForm.hive_type}
-                    onChange={(e) =>
-                      setHiveForm({ ...hiveForm, hive_type: e.target.value })
-                    }
-                  >
-                    <option>Langstroth</option>
-                    <option>Dadant</option>
-                    <option>Diğer</option>
+                  <select value={hiveForm.hive_type} onChange={(e) => setHiveForm({ ...hiveForm, hive_type: e.target.value })}>
+                    <option>Langstroth</option><option>Dadant</option><option>Diğer</option>
                   </select>
-                  <label>Marka</label>
-                  <input
-                    value={hiveForm.brand}
-                    onChange={(e) =>
-                      setHiveForm({ ...hiveForm, brand: e.target.value })
-                    }
-                  />
+                  <label>Marka</label><input value={hiveForm.brand} onChange={(e) => setHiveForm({ ...hiveForm, brand: e.target.value })} />
                   <label>Durum</label>
-                  <select
-                    value={hiveForm.status}
-                    onChange={(e) =>
-                      setHiveForm({ ...hiveForm, status: e.target.value })
-                    }
-                  >
-                    <option>Aktif</option>
-                    <option>Boş</option>
-                    <option>Bakımda</option>
-                    <option>Kullanım dışı</option>
+                  <select value={hiveForm.status} onChange={(e) => setHiveForm({ ...hiveForm, status: e.target.value })}>
+                    <option>Aktif</option><option>Boş</option><option>Bakımda</option><option>Kullanım dışı</option>
                   </select>
-                  <label>Kurulum Tarihi</label>
-                  <input
-                    type="date"
-                    value={hiveForm.installed_at}
-                    onChange={(e) =>
-                      setHiveForm({
-                        ...hiveForm,
-                        installed_at: e.target.value,
-                      })
-                    }
-                  />
-                  <label>Notlar</label>
-                  <textarea
-                    value={hiveForm.notes}
-                    onChange={(e) =>
-                      setHiveForm({ ...hiveForm, notes: e.target.value })
-                    }
-                  />
-                  <button className="apiary-primary-button" onClick={saveHive}>
-                    Kaydet
-                  </button>
-                  <button
-                    className="back-button"
-                    onClick={() => setShowHiveForm(false)}
-                  >
-                    Vazgeç
-                  </button>
+                  <label>Kurulum Tarihi</label><input type="date" value={hiveForm.installed_at} onChange={(e) => setHiveForm({ ...hiveForm, installed_at: e.target.value })} />
+                  <label>Notlar</label><textarea value={hiveForm.notes} onChange={(e) => setHiveForm({ ...hiveForm, notes: e.target.value })} />
+                  <button className="apiary-primary-button" onClick={saveHive}>Kaydet</button>
+                  <button className="back-button" onClick={() => setShowHiveForm(false)}>Vazgeç</button>
                 </div>
               )}
-
               <div className="apiary-grid">
                 {hives.map((item) => (
                   <div className="apiary-card" key={item.id}>
                     <h3>Kovan {item.hive_number}</h3>
-                    <p>
-                      Arılık:{" "}
-                      {apiaries.find((a) => a.id === item.apiary_id)?.name ||
-                        "-"}
-                    </p>
-                    <p>Tip: {item.hive_type || "-"}</p>
-                    <p>Marka: {item.brand || "-"}</p>
-                    <p>Durum: {item.status}</p>
-                    <button onClick={() => openEditHive(item)}>Düzenle</button>
-                    <button onClick={() => deleteHive(item.id)}>Sil</button>
+                    <p>Arılık: {apiaries.find((a) => a.id === item.apiary_id)?.name || "-"}</p>
+                    <p>Tip: {item.hive_type || "-"}</p><p>Marka: {item.brand || "-"}</p><p>Durum: {item.status}</p>
+                    <button onClick={() => openEditHive(item)}>Düzenle</button><button onClick={() => deleteHive(item.id)}>Sil</button>
                   </div>
                 ))}
                 {hives.length === 0 && <p>Henüz kovan eklenmemiş.</p>}
@@ -906,216 +786,51 @@ export default function App() {
           {active === "colonies" && (
             <>
               <div className="module-heading">
-                <div>
-                  <h2>Koloniler</h2>
-                  <p>Arı kolonilerinizi ve gelişimlerini takip edin.</p>
-                </div>
-                <button
-                  className="apiary-primary-button"
-                  onClick={openNewColony}
-                >
-                  + Yeni Koloni Ekle
-                </button>
+                <div><h2>Koloniler</h2><p>Arı kolonilerinizi ve gelişimlerini takip edin.</p></div>
+                <button className="apiary-primary-button" onClick={openNewColony}>+ Yeni Koloni Ekle</button>
               </div>
-
               {showColonyForm && (
                 <div className="apiary-form">
-                  <h3>
-                    {editingColony ? "Koloniyi Düzenle" : "Yeni Koloni"}
-                  </h3>
-
+                  <h3>{editingColony ? "Koloniyi Düzenle" : "Yeni Koloni"}</h3>
                   <label>Arılık</label>
-                  <select
-                    value={colonyForm.apiary_id}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        apiary_id: e.target.value,
-                        hive_id: "",
-                      })
-                    }
-                  >
+                  <select value={colonyForm.apiary_id} onChange={(e) => setColonyForm({ ...colonyForm, apiary_id: e.target.value, hive_id: "" })}>
                     <option value="">Arılık seçin</option>
-                    {apiaries.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
+                    {apiaries.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
-
                   <label>Kovan</label>
-                  <select
-                    value={colonyForm.hive_id}
-                    onChange={(e) =>
-                      setColonyForm({ ...colonyForm, hive_id: e.target.value })
-                    }
-                  >
+                  <select value={colonyForm.hive_id} onChange={(e) => setColonyForm({ ...colonyForm, hive_id: e.target.value })}>
                     <option value="">Kovan seçin (isteğe bağlı)</option>
-                    {selectedHives.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        Kovan {h.hive_number}
-                      </option>
-                    ))}
+                    {selectedHives.map((h) => <option key={h.id} value={h.id}>Kovan {h.hive_number}</option>)}
                   </select>
-
-                  <label>Koloni Kodu</label>
-                  <input
-                    value={colonyForm.colony_code}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        colony_code: e.target.value,
-                      })
-                    }
-                    placeholder="Örn. K-001"
-                  />
-
+                  <label>Koloni Kodu</label><input value={colonyForm.colony_code} onChange={(e) => setColonyForm({ ...colonyForm, colony_code: e.target.value })} placeholder="Örn. K-001" />
                   <label>Ana Koloni (Bölünme Kaynağı)</label>
-                  <select
-                    value={colonyForm.parent_colony_id}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        parent_colony_id: e.target.value,
-                      })
-                    }
-                  >
+                  <select value={colonyForm.parent_colony_id} onChange={(e) => setColonyForm({ ...colonyForm, parent_colony_id: e.target.value })}>
                     <option value="">Ana koloni yok</option>
-                    {colonies
-                      .filter((c) => c.id !== editingColony)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.colony_code}
-                        </option>
-                      ))}
+                    {colonies.filter((c) => c.id !== editingColony).map((c) => <option key={c.id} value={c.id}>{c.colony_code}</option>)}
                   </select>
-
                   <label>Koloni Durumu</label>
-                  <select
-                    value={colonyForm.status}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        status: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="active">Aktif</option>
-                    <option value="weak">Zayıf</option>
-                    <option value="queenless">Anasız</option>
-                    <option value="dead">Söndü</option>
-                    <option value="sold">Satıldı</option>
-                    <option value="merged">Birleştirildi</option>
-                    <option value="archived">Arşivlendi</option>
+                  <select value={colonyForm.status} onChange={(e) => setColonyForm({ ...colonyForm, status: e.target.value })}>
+                    <option value="active">Aktif</option><option value="weak">Zayıf</option><option value="queenless">Anasız</option><option value="dead">Söndü</option><option value="sold">Satıldı</option><option value="merged">Birleştirildi</option><option value="archived">Arşivlendi</option>
                   </select>
-
-                  <label>Koloni Gücü (1–5)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="5"
-                    value={colonyForm.strength}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        strength: e.target.value,
-                      })
-                    }
-                  />
-
-                  <label>Arılı Çerçeve Sayısı</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={colonyForm.bee_frames}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        bee_frames: e.target.value,
-                      })
-                    }
-                  />
-
-                  <label>Yavrulu Çerçeve Sayısı</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={colonyForm.brood_frames}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        brood_frames: e.target.value,
-                      })
-                    }
-                  />
-
-                  <label>Başlangıç Tarihi</label>
-                  <input
-                    type="date"
-                    value={colonyForm.started_at}
-                    onChange={(e) =>
-                      setColonyForm({
-                        ...colonyForm,
-                        started_at: e.target.value,
-                      })
-                    }
-                  />
-
-                  <label>Koloni Kökeni</label>
-                  <input
-                    value={colonyForm.origin}
-                    onChange={(e) =>
-                      setColonyForm({ ...colonyForm, origin: e.target.value })
-                    }
-                    placeholder="Örn. Satın alındı, bölme, oğul"
-                  />
-
-                  <label>Notlar</label>
-                  <textarea
-                    value={colonyForm.notes}
-                    onChange={(e) =>
-                      setColonyForm({ ...colonyForm, notes: e.target.value })
-                    }
-                  />
-
-                  <button
-                    className="apiary-primary-button"
-                    onClick={saveColony}
-                  >
-                    Kaydet
-                  </button>
-                  <button
-                    className="back-button"
-                    onClick={() => setShowColonyForm(false)}
-                  >
-                    Vazgeç
-                  </button>
+                  <label>Koloni Gücü (1–5)</label><input type="number" min="1" max="5" value={colonyForm.strength} onChange={(e) => setColonyForm({ ...colonyForm, strength: e.target.value })} />
+                  <label>Arılı Çerçeve Sayısı</label><input type="number" min="0" value={colonyForm.bee_frames} onChange={(e) => setColonyForm({ ...colonyForm, bee_frames: e.target.value })} />
+                  <label>Yavrulu Çerçeve Sayısı</label><input type="number" min="0" value={colonyForm.brood_frames} onChange={(e) => setColonyForm({ ...colonyForm, brood_frames: e.target.value })} />
+                  <label>Başlangıç Tarihi</label><input type="date" value={colonyForm.started_at} onChange={(e) => setColonyForm({ ...colonyForm, started_at: e.target.value })} />
+                  <label>Koloni Kökeni</label><input value={colonyForm.origin} onChange={(e) => setColonyForm({ ...colonyForm, origin: e.target.value })} placeholder="Örn. Satın alındı, bölme, oğul" />
+                  <label>Notlar</label><textarea value={colonyForm.notes} onChange={(e) => setColonyForm({ ...colonyForm, notes: e.target.value })} />
+                  <button className="apiary-primary-button" onClick={saveColony}>Kaydet</button>
+                  <button className="back-button" onClick={() => setShowColonyForm(false)}>Vazgeç</button>
                 </div>
               )}
-
               <div className="apiary-grid">
                 {colonies.map((item) => (
                   <div className="apiary-card" key={item.id}>
                     <h3>{item.colony_code}</h3>
-                    <p>
-                      Arılık:{" "}
-                      {apiaries.find((a) => a.id === item.apiary_id)?.name ||
-                        "-"}
-                    </p>
-                    <p>
-                      Kovan:{" "}
-                      {hives.find((h) => h.id === item.hive_id)?.hive_number ||
-                        "Atanmamış"}
-                    </p>
-                    <p>Durum: {item.status}</p>
-                    <p>Güç: {item.strength ?? "-"} / 5</p>
-                    <p>Arılı çerçeve: {item.bee_frames ?? 0}</p>
-                    <p>Yavrulu çerçeve: {item.brood_frames ?? 0}</p>
-                    <p>Köken: {item.origin || "-"}</p>
-                    <button onClick={() => openEditColony(item)}>
-                      Düzenle
-                    </button>
-                    <button onClick={() => deleteColony(item.id)}>Sil</button>
+                    <p>Arılık: {apiaries.find((a) => a.id === item.apiary_id)?.name || "-"}</p>
+                    <p>Kovan: {hives.find((h) => h.id === item.hive_id)?.hive_number || "Atanmamış"}</p>
+                    <p>Durum: {item.status}</p><p>Güç: {item.strength ?? "-"} / 5</p>
+                    <p>Arılı çerçeve: {item.bee_frames ?? 0}</p><p>Yavrulu çerçeve: {item.brood_frames ?? 0}</p><p>Köken: {item.origin || "-"}</p>
+                    <button onClick={() => openEditColony(item)}>Düzenle</button><button onClick={() => deleteColony(item.id)}>Sil</button>
                   </div>
                 ))}
                 {colonies.length === 0 && <p>Henüz koloni eklenmemiş.</p>}
@@ -1126,181 +841,135 @@ export default function App() {
           {active === "queens" && (
             <>
               <div className="module-heading">
-                <div>
-                  <h2>Ana Arılar</h2>
-                  <p>
-                    Ana arılarınızı, ırklarını, yaşlarını ve koloni
-                    eşleşmelerini takip edin.
-                  </p>
-                </div>
-                <button
-                  className="apiary-primary-button"
-                  onClick={openNewQueen}
-                >
-                  + Yeni Ana Arı Ekle
-                </button>
+                <div><h2>Ana Arılar</h2><p>Ana arılarınızı, ırklarını, yaşlarını ve koloni eşleşmelerini takip edin.</p></div>
+                <button className="apiary-primary-button" onClick={openNewQueen}>+ Yeni Ana Arı Ekle</button>
               </div>
-
               {showQueenForm && (
                 <div className="apiary-form">
                   <h3>{editingQueen ? "Ana Arıyı Düzenle" : "Yeni Ana Arı"}</h3>
-
                   <label>Bağlı Olduğu Koloni</label>
-                  <select
-                    value={queenForm.colony_id}
-                    onChange={(e) =>
-                      setQueenForm({
-                        ...queenForm,
-                        colony_id: e.target.value,
-                      })
-                    }
-                  >
+                  <select value={queenForm.colony_id} onChange={(e) => setQueenForm({ ...queenForm, colony_id: e.target.value })}>
                     <option value="">Koloni seçin</option>
-                    {colonies.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.colony_code}
-                      </option>
-                    ))}
+                    {colonies.map((c) => <option key={c.id} value={c.id}>{c.colony_code}</option>)}
                   </select>
-
                   <label>Ana Arı Irkı</label>
-                  <select
-                    value={queenForm.breed}
-                    onChange={(e) =>
-                      setQueenForm({ ...queenForm, breed: e.target.value })
-                    }
-                  >
-                    <option value="Kafkas">Kafkas</option>
-                    <option value="Anadolu">Anadolu</option>
-                    <option value="Karniyol">Karniyol</option>
-                    <option value="İtalyan">İtalyan</option>
-                    <option value="Buckfast">Buckfast</option>
-                    <option value="Melez">Melez</option>
-                    <option value="Diğer">Diğer</option>
+                  <select value={queenForm.breed} onChange={(e) => setQueenForm({ ...queenForm, breed: e.target.value })}>
+                    <option value="Kafkas">Kafkas</option><option value="Anadolu">Anadolu</option><option value="Karniyol">Karniyol</option><option value="İtalyan">İtalyan</option><option value="Buckfast">Buckfast</option><option value="Melez">Melez</option><option value="Diğer">Diğer</option>
                   </select>
-
-                  <label>Renk / İşaretleme</label>
-                  <input
-                    value={queenForm.marking}
-                    onChange={(e) =>
-                      setQueenForm({ ...queenForm, marking: e.target.value })
-                    }
-                    placeholder="Örn. Mavi, 2026"
-                  />
-
-                  <label>Doğum Yılı</label>
-                  <input
-                    type="number"
-                    min="2000"
-                    max="2100"
-                    value={queenForm.birth_year}
-                    onChange={(e) =>
-                      setQueenForm({
-                        ...queenForm,
-                        birth_year: e.target.value,
-                      })
-                    }
-                    placeholder="Örn. 2026"
-                  />
-
-                  <label>Kaynağı</label>
-                  <input
-                    value={queenForm.source}
-                    onChange={(e) =>
-                      setQueenForm({ ...queenForm, source: e.target.value })
-                    }
-                    placeholder="Örn. Yetiştirici, satın alma, kendi üretimim"
-                  />
-
-                  <label>Koloniye Verilme Tarihi</label>
-                  <input
-                    type="date"
-                    value={queenForm.introduced_on}
-                    onChange={(e) =>
-                      setQueenForm({
-                        ...queenForm,
-                        introduced_on: e.target.value,
-                      })
-                    }
-                  />
-
+                  <label>Renk / İşaretleme</label><input value={queenForm.marking} onChange={(e) => setQueenForm({ ...queenForm, marking: e.target.value })} placeholder="Örn. Mavi, 2026" />
+                  <label>Doğum Yılı</label><input type="number" min="2000" max="2100" value={queenForm.birth_year} onChange={(e) => setQueenForm({ ...queenForm, birth_year: e.target.value })} placeholder="Örn. 2026" />
+                  <label>Kaynağı</label><input value={queenForm.source} onChange={(e) => setQueenForm({ ...queenForm, source: e.target.value })} placeholder="Örn. Yetiştirici, satın alma, kendi üretimim" />
+                  <label>Koloniye Verilme Tarihi</label><input type="date" value={queenForm.introduced_on} onChange={(e) => setQueenForm({ ...queenForm, introduced_on: e.target.value })} />
                   <label>Ana Arı Durumu</label>
-                  <select
-                    value={queenForm.status}
-                    onChange={(e) =>
-                      setQueenForm({ ...queenForm, status: e.target.value })
-                    }
-                  >
-                    <option value="active">Aktif</option>
-                    <option value="replaced">Değiştirildi</option>
-                    <option value="lost">Kayıp</option>
-                    <option value="dead">Öldü</option>
-                    <option value="sold">Satıldı</option>
+                  <select value={queenForm.status} onChange={(e) => setQueenForm({ ...queenForm, status: e.target.value })}>
+                    <option value="active">Aktif</option><option value="replaced">Değiştirildi</option><option value="lost">Kayıp</option><option value="dead">Öldü</option><option value="sold">Satıldı</option>
                   </select>
-
-                  <label>Notlar</label>
-                  <textarea
-                    value={queenForm.notes}
-                    onChange={(e) =>
-                      setQueenForm({ ...queenForm, notes: e.target.value })
-                    }
-                    placeholder="Ana arı hakkında ek bilgiler..."
-                  />
-
-                  <button
-                    className="apiary-primary-button"
-                    onClick={saveQueen}
-                  >
-                    Kaydet
-                  </button>
-                  <button
-                    className="back-button"
-                    onClick={() => setShowQueenForm(false)}
-                  >
-                    Vazgeç
-                  </button>
+                  <label>Notlar</label><textarea value={queenForm.notes} onChange={(e) => setQueenForm({ ...queenForm, notes: e.target.value })} placeholder="Ana arı hakkında ek bilgiler..." />
+                  <button className="apiary-primary-button" onClick={saveQueen}>Kaydet</button>
+                  <button className="back-button" onClick={() => setShowQueenForm(false)}>Vazgeç</button>
                 </div>
               )}
-
               <div className="apiary-grid">
                 {queens.map((item) => (
                   <div className="apiary-card" key={item.id}>
-                    <h3>
-                      {item.breed || "Irk belirtilmemiş"} Ana Arı
-                    </h3>
-                    <p>
-                      Koloni:{" "}
-                      {colonies.find((c) => c.id === item.colony_id)
-                        ?.colony_code || "-"}
-                    </p>
-                    <p>Doğum yılı: {item.birth_year ?? "-"}</p>
-                    <p>İşaretleme: {item.marking || "-"}</p>
-                    <p>Kaynak: {item.source || "-"}</p>
-                    <p>
-                      Koloniye verilme: {item.introduced_on || "-"}
-                    </p>
-                    <p>Durum: {item.status || "-"}</p>
-                    <p>Notlar: {item.notes || "-"}</p>
-                    <button onClick={() => openEditQueen(item)}>
-                      Düzenle
-                    </button>
-                    <button onClick={() => deleteQueen(item.id)}>Sil</button>
+                    <h3>{item.breed || "Irk belirtilmemiş"} Ana Arı</h3>
+                    <p>Koloni: {colonies.find((c) => c.id === item.colony_id)?.colony_code || "-"}</p>
+                    <p>Doğum yılı: {item.birth_year ?? "-"}</p><p>İşaretleme: {item.marking || "-"}</p>
+                    <p>Kaynak: {item.source || "-"}</p><p>Koloniye verilme: {item.introduced_on || "-"}</p>
+                    <p>Durum: {item.status || "-"}</p><p>Notlar: {item.notes || "-"}</p>
+                    <button onClick={() => openEditQueen(item)}>Düzenle</button><button onClick={() => deleteQueen(item.id)}>Sil</button>
                   </div>
                 ))}
-                {queens.length === 0 && (
-                  <p>Henüz ana arı kaydı eklenmemiş.</p>
-                )}
+                {queens.length === 0 && <p>Henüz ana arı kaydı eklenmemiş.</p>}
               </div>
             </>
           )}
 
-          {![
-            "dashboard",
-            "apiaries",
-            "hives",
-            "colonies",
-            "queens",
-          ].includes(active) && (
+          {active === "inspections" && (
+            <>
+              <div className="module-heading">
+                <div><h2>Koloni Kontrolleri</h2><p>Her kontrolde koloni gelişimini, yavru durumunu ve davranışını kaydedin.</p></div>
+                <button className="apiary-primary-button" onClick={openNewInspection}>+ Yeni Kontrol Kaydı</button>
+              </div>
+
+              {showInspectionForm && (
+                <div className="apiary-form">
+                  <h3>{editingInspection ? "Kontrol Kaydını Düzenle" : "Yeni Koloni Kontrolü"}</h3>
+
+                  <label>Koloni</label>
+                  <select value={inspectionForm.colony_id} onChange={(e) => setInspectionForm({ ...inspectionForm, colony_id: e.target.value })}>
+                    <option value="">Koloni seçin</option>
+                    {colonies.map((c) => <option key={c.id} value={c.id}>{c.colony_code}</option>)}
+                  </select>
+
+                  <label>Kontrol Tarihi</label>
+                  <input type="date" value={inspectionForm.inspected_at} onChange={(e) => setInspectionForm({ ...inspectionForm, inspected_at: e.target.value })} />
+
+                  <h3>Gözlem Durumu</h3>
+                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.queen_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, queen_seen: e.target.checked })} /> Ana arı görüldü</label>
+                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.Eggs_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, Eggs_seen: e.target.checked })} /> Yumurta görüldü</label>
+                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.Larvae_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, Larvae_seen: e.target.checked })} /> Açık yavru görüldü</label>
+                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.capped_brood_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, capped_brood_seen: e.target.checked })} /> Kapalı yavru görüldü</label>
+
+                  <h3>Çerçeve Sayıları</h3>
+                  <label>Arılı Çerçeve</label>
+                  <input type="number" min="0" value={inspectionForm.bee_frames} onChange={(e) => setInspectionForm({ ...inspectionForm, bee_frames: e.target.value })} />
+                  <label>Yavrulu Çerçeve</label>
+                  <input type="number" min="0" value={inspectionForm.brood_fames} onChange={(e) => setInspectionForm({ ...inspectionForm, brood_fames: e.target.value })} />
+                  <label>Ballı Çerçeve</label>
+                  <input type="number" min="0" value={inspectionForm.honey_frames} onChange={(e) => setInspectionForm({ ...inspectionForm, honey_frames: e.target.value })} />
+                  <label>Polenli Çerçeve</label>
+                  <input type="number" min="0" value={inspectionForm.pollen_farmes} onChange={(e) => setInspectionForm({ ...inspectionForm, pollen_farmes: e.target.value })} />
+
+                  <h3>Koloni Davranışı</h3>
+                  <label>Hırçınlık Seviyesi</label>
+                  <select value={inspectionForm.temperament} onChange={(e) => setInspectionForm({ ...inspectionForm, temperament: e.target.value })}>
+                    <option value="1">1 - Çok sakin</option>
+                    <option value="2">2 - Sakin</option>
+                    <option value="3">3 - Orta</option>
+                    <option value="4">4 - Hırçın</option>
+                    <option value="5">5 - Çok hırçın</option>
+                  </select>
+
+                  <label>Hava Durumu</label>
+                  <input value={inspectionForm.weather} onChange={(e) => setInspectionForm({ ...inspectionForm, weather: e.target.value })} placeholder="Örn. Güneşli, ılık, hafif rüzgârlı" />
+
+                  <label>Gözlem Notları</label>
+                  <textarea value={inspectionForm.notes} onChange={(e) => setInspectionForm({ ...inspectionForm, notes: e.target.value })} placeholder="Kolonide gözlemlediğiniz diğer durumlar..." />
+
+                  <label>Ses Kaydı Metni</label>
+                  <textarea value={inspectionForm.voice_transcript} onChange={(e) => setInspectionForm({ ...inspectionForm, voice_transcript: e.target.value })} placeholder="İleride sesli kayıt çözümlemesi burada saklanacak." />
+
+                  <button className="apiary-primary-button" onClick={saveInspection}>Kontrolü Kaydet</button>
+                  <button className="back-button" onClick={() => setShowInspectionForm(false)}>Vazgeç</button>
+                </div>
+              )}
+
+              <div className="apiary-grid">
+                {inspections.map((item) => (
+                  <div className="apiary-card" key={item.id}>
+                    <h3>{colonies.find((c) => c.id === item.colony_id)?.colony_code || "Koloni"} — {item.inspected_at}</h3>
+                    <p>Ana arı: {item.queen_seen ? "Görüldü" : "Görülmedi"}</p>
+                    <p>Yumurta: {item.Eggs_seen ? "Var" : "Yok"}</p>
+                    <p>Açık yavru: {item.Larvae_seen ? "Var" : "Yok"}</p>
+                    <p>Kapalı yavru: {item.capped_brood_seen ? "Var" : "Yok"}</p>
+                    <p>Arılı çerçeve: {item.bee_frames ?? 0}</p>
+                    <p>Yavrulu çerçeve: {item.brood_fames ?? 0}</p>
+                    <p>Ballı çerçeve: {item.honey_frames ?? 0}</p>
+                    <p>Polenli çerçeve: {item.pollen_farmes ?? 0}</p>
+                    <p>Hırçınlık: {item.temperament || "-"} / 5</p>
+                    <p>Hava: {item.weather || "-"}</p>
+                    <p>Notlar: {item.notes || "-"}</p>
+                    <button onClick={() => openEditInspection(item)}>Düzenle</button>
+                    <button onClick={() => deleteInspection(item.id)}>Sil</button>
+                  </div>
+                ))}
+                {inspections.length === 0 && <p>Henüz kontrol kaydı eklenmemiş.</p>}
+              </div>
+            </>
+          )}
+
+          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections"].includes(active) && (
             <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
