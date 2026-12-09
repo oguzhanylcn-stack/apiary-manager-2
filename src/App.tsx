@@ -73,7 +73,7 @@ const emptyColony = {
   hive_id: "",
   parent_colony_id: "",
   colony_code: "",
-  status: "Aktif",
+  status: "active",
   strength: "5",
   bee_frames: "0",
   brood_frames: "0",
@@ -254,7 +254,7 @@ export default function App() {
       hive_number: item.hive_number,
       hive_type: item.hive_type || "Langstroth",
       brand: item.brand || "",
-      status: item.status || "Aktif",
+      status: item.status || "active",
       installed_at: (item as Hive & { installed_at?: string }).installed_at || "",
       notes: (item as Hive & { notes?: string }).notes || "",
     });
@@ -508,7 +508,7 @@ export default function App() {
                 </div>
                 <div className="stat-card">
                   <span>Aktif Koloni</span>
-                  <strong>{colonies.filter((c) => c.status === "Aktif").length}</strong>
+                  <strong>{colonies.filter((c) => c.status === "active").length}</strong>
                 </div>
               </div>
 
@@ -661,9 +661,20 @@ export default function App() {
                   </select>
 
                   <label>Koloni Durumu</label>
-                  <select value={colonyForm.status} onChange={(e) => setColonyForm({ ...colonyForm, status: e.target.value })}>
-                    <option>Aktif</option><option>Bölündü</option><option>Birleştirildi</option><option>Söndü</option><option>Satıldı</option>
-                  </select>
+                 <select
+  value={colonyForm.status}
+  onChange={(e) =>
+    setColonyForm({ ...colonyForm, status: e.target.value })
+  }
+>
+  <option value="active">Aktif</option>
+  <option value="weak">Zayıf</option>
+  <option value="queenless">Anasız</option>
+  <option value="dead">Söndü</option>
+  <option value="sold">Satıldı</option>
+  <option value="merged">Birleştirildi</option>
+  <option value="archived">Arşivlendi</option>
+</select>
 
                   <label>Koloni Gücü (1–10)</label>
                   <input type="number" min="1" max="10" value={colonyForm.strength} onChange={(e) => setColonyForm({ ...colonyForm, strength: e.target.value })} />
