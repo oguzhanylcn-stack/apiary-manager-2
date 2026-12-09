@@ -127,13 +127,13 @@ const emptyInspection = {
   colony_id: "",
   inspected_at: new Date().toISOString().slice(0, 10),
   queen_seen: true,
-  Eggs_seen: false,
-  Larvae_seen: false,
+  eggs_seen: false,
+  larvae_seen: false,
   capped_brood_seen: false,
   bee_frames: "0",
-  brood_fames: "0",
+  brood_frames: "0",
   honey_frames: "0",
-  pollen_farmes: "0",
+  pollen_frames: "0",
   temperament: "2",
   weather: "",
   notes: "",
@@ -553,13 +553,13 @@ export default function App() {
       colony_id: item.colony_id || "",
       inspected_at: item.inspected_at?.slice(0, 10) || "",
       queen_seen: item.queen_seen ?? false,
-      Eggs_seen: item.Eggs_seen ?? false,
-      Larvae_seen: item.Larvae_seen ?? false,
+      eggs_seen: item.eggs_seen ?? false,
+      larvae_seen: item.larvae_seen ?? false,
       capped_brood_seen: item.capped_brood_seen ?? false,
       bee_frames: item.bee_frames?.toString() || "0",
-      brood_fames: item.brood_fames?.toString() || "0",
+      brood_frames: item.brood_frames?.toString() || "0",
       honey_frames: item.honey_frames?.toString() || "0",
-      pollen_farmes: item.pollen_farmes?.toString() || "0",
+      pollen_frames: item.pollen_frames?.toString() || "0",
       temperament: item.temperament || "2",
       weather: item.weather || "",
       notes: item.notes || "",
@@ -578,13 +578,13 @@ export default function App() {
       colony_id: inspectionForm.colony_id,
       inspected_at: inspectionForm.inspected_at,
       queen_seen: inspectionForm.queen_seen,
-      Eggs_seen: inspectionForm.Eggs_seen,
-      Larvae_seen: inspectionForm.Larvae_seen,
+      eggs_seen: inspectionForm.eggs_seen,
+      larvae_seen: inspectionForm.larvae_seen,
       capped_brood_seen: inspectionForm.capped_brood_seen,
       bee_frames: Number(inspectionForm.bee_frames) || 0,
-      brood_fames: Number(inspectionForm.brood_fames) || 0,
+      brood_frames: Number(inspectionForm.brood_frames) || 0,
       honey_frames: Number(inspectionForm.honey_frames) || 0,
-      pollen_farmes: Number(inspectionForm.pollen_farmes) || 0,
+      pollen_frames: Number(inspectionForm.pollen_frames) || 0,
       temperament: inspectionForm.temperament,
       weather: inspectionForm.weather || null,
       notes: inspectionForm.notes || null,
@@ -907,19 +907,19 @@ export default function App() {
 
                   <h3>Gözlem Durumu</h3>
                   <label className="inspection-check"><input type="checkbox" checked={inspectionForm.queen_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, queen_seen: e.target.checked })} /> Ana arı görüldü</label>
-                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.Eggs_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, Eggs_seen: e.target.checked })} /> Yumurta görüldü</label>
-                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.Larvae_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, Larvae_seen: e.target.checked })} /> Açık yavru görüldü</label>
+                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.eggs_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, eggs_seen: e.target.checked })} /> Yumurta görüldü</label>
+                  <label className="inspection-check"><input type="checkbox" checked={inspectionForm.larvae_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, larvae_seen: e.target.checked })} /> Açık yavru görüldü</label>
                   <label className="inspection-check"><input type="checkbox" checked={inspectionForm.capped_brood_seen} onChange={(e) => setInspectionForm({ ...inspectionForm, capped_brood_seen: e.target.checked })} /> Kapalı yavru görüldü</label>
 
                   <h3>Çerçeve Sayıları</h3>
                   <label>Arılı Çerçeve</label>
                   <input type="number" min="0" value={inspectionForm.bee_frames} onChange={(e) => setInspectionForm({ ...inspectionForm, bee_frames: e.target.value })} />
                   <label>Yavrulu Çerçeve</label>
-                  <input type="number" min="0" value={inspectionForm.brood_fames} onChange={(e) => setInspectionForm({ ...inspectionForm, brood_fames: e.target.value })} />
+                  <input type="number" min="0" value={inspectionForm.brood_frames} onChange={(e) => setInspectionForm({ ...inspectionForm, brood_frames: e.target.value })} />
                   <label>Ballı Çerçeve</label>
                   <input type="number" min="0" value={inspectionForm.honey_frames} onChange={(e) => setInspectionForm({ ...inspectionForm, honey_frames: e.target.value })} />
                   <label>Polenli Çerçeve</label>
-                  <input type="number" min="0" value={inspectionForm.pollen_farmes} onChange={(e) => setInspectionForm({ ...inspectionForm, pollen_farmes: e.target.value })} />
+                  <input type="number" min="0" value={inspectionForm.pollen_frames} onChange={(e) => setInspectionForm({ ...inspectionForm, pollen_frames: e.target.value })} />
 
                   <h3>Koloni Davranışı</h3>
                   <label>Hırçınlık Seviyesi</label>
@@ -950,13 +950,13 @@ export default function App() {
                   <div className="apiary-card" key={item.id}>
                     <h3>{colonies.find((c) => c.id === item.colony_id)?.colony_code || "Koloni"} — {item.inspected_at}</h3>
                     <p>Ana arı: {item.queen_seen ? "Görüldü" : "Görülmedi"}</p>
-                    <p>Yumurta: {item.Eggs_seen ? "Var" : "Yok"}</p>
-                    <p>Açık yavru: {item.Larvae_seen ? "Var" : "Yok"}</p>
+                    <p>Yumurta: {item.eggs_seen ? "Var" : "Yok"}</p>
+                    <p>Açık yavru: {item.larvae_seen ? "Var" : "Yok"}</p>
                     <p>Kapalı yavru: {item.capped_brood_seen ? "Var" : "Yok"}</p>
                     <p>Arılı çerçeve: {item.bee_frames ?? 0}</p>
-                    <p>Yavrulu çerçeve: {item.brood_fames ?? 0}</p>
+                    <p>Yavrulu çerçeve: {item.brood_frames ?? 0}</p>
                     <p>Ballı çerçeve: {item.honey_frames ?? 0}</p>
-                    <p>Polenli çerçeve: {item.pollen_farmes ?? 0}</p>
+                    <p>Polenli çerçeve: {item.pollen_frames ?? 0}</p>
                     <p>Hırçınlık: {item.temperament || "-"} / 5</p>
                     <p>Hava: {item.weather || "-"}</p>
                     <p>Notlar: {item.notes || "-"}</p>
