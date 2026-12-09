@@ -676,8 +676,8 @@ export default function App() {
   <option value="archived">Arşivlendi</option>
 </select>
 
-                  <label>Koloni Gücü (1–10)</label>
-                  <input type="number" min="1" max="10" value={colonyForm.strength} onChange={(e) => setColonyForm({ ...colonyForm, strength: e.target.value })} />
+                  <label>Koloni Gücü (1–5)</label>
+                  <input type="number" min="1" max="5" value={colonyForm.strength} onChange={(e) => setColonyForm({ ...colonyForm, strength: e.target.value })} />
 
                   <label>Arılı Çerçeve Sayısı</label>
                   <input type="number" min="0" value={colonyForm.bee_frames} onChange={(e) => setColonyForm({ ...colonyForm, bee_frames: e.target.value })} />
