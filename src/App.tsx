@@ -52,13 +52,13 @@ type Inspection = {
   colony_id: string;
   inspected_at: string;
   queen_seen: boolean;
-  Eggs_seen: boolean;
-  Larvae_seen: boolean;
+  eggs_seen: boolean;
+  larvae_seen: boolean;
   capped_brood_seen: boolean;
   bee_frames: number | null;
-  brood_fames: number | null;
+  brood_frames: number | null;
   honey_frames: number | null;
-  pollen_farmes: number | null;
+  pollen_frames: number | null;
   temperament: string | null;
   weather: string | null;
   notes: string | null;
