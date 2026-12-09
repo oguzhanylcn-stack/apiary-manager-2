@@ -4,14 +4,22 @@ import { supabase } from "./supabase";
 
 type Apiary = {
   id: string;
-  user_id: string;
   name: string;
   location: string | null;
   altitude_m: number | null;
   flora: string | null;
   notes: string | null;
-  created_at: string;
-  updated_at: string;
+};
+
+type Hive = {
+  id: string;
+  apiary_id: string;
+  hive_number: string;
+  hive_type: string | null;
+  brand: string | null;
+  status: string;
+  installed_at: string | null;
+  notes: string | null;
 };
 
 type ApiaryForm = {
@@ -22,13 +30,35 @@ type ApiaryForm = {
   notes: string;
 };
 
-const emptyForm: ApiaryForm = {
+type HiveForm = {
+  apiary_id: string;
+  hive_number: string;
+  hive_type: string;
+  brand: string;
+  status: string;
+  installed_at: string;
+  notes: string;
+};
+
+const emptyApiaryForm: ApiaryForm = {
   name: "",
   location: "",
   altitude_m: "",
   flora: "",
   notes: "",
 };
+
+const emptyHiveForm: HiveForm = {
+  apiary_id: "",
+  hive_number: "",
+  hive_type: "Langstroth",
+  brand: "",
+  status: "Aktif",
+  installed_at: "",
+  notes: "",
+};
+
+const statuses = ["Aktif", "Boş", "Bakımda", "Kullanım dışı"];
 
 const menu = [
   { id: "dashboard", label: "Genel Bakış", icon: "⌂" },
@@ -56,12 +86,19 @@ export default function App() {
   const [active, setActive] = useState("dashboard");
 
   const [apiaries, setApiaries] = useState<Apiary[]>([]);
-  const [apiaryLoading, setApiaryLoading] = useState(false);
-  const [apiaryError, setApiaryError] = useState("");
-  const [form, setForm] = useState<ApiaryForm>(emptyForm);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [hives, setHives] = useState<Hive[]>([]);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const [apiaryForm, setApiaryForm] = useState<ApiaryForm>(emptyApiaryForm);
+  const [apiaryEditingId, setApiaryEditingId] = useState<string | null>(null);
+  const [showApiaryForm, setShowApiaryForm] = useState(false);
+  const [savingApiary, setSavingApiary] = useState(false);
+
+  const [hiveForm, setHiveForm] = useState<HiveForm>(emptyHiveForm);
+  const [hiveEditingId, setHiveEditingId] = useState<string | null>(null);
+  const [showHiveForm, setShowHiveForm] = useState(false);
+  const [savingHive, setSavingHive] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -86,24 +123,19 @@ export default function App() {
 
     try {
       if (isSignup) {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-        });
-
+        const { data, error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
 
-        if (!data.session) {
-          setMessage("Kayıt oluşturuldu. E-posta doğrulamanızı kontrol edin.");
-        } else {
-          setMessage("Hesabınız oluşturuldu.");
-        }
+        setMessage(
+          data.session
+            ? "Hesabınız oluşturuldu."
+            : "Kayıt oluşturuldu. E-posta doğrulamanızı kontrol edin."
+        );
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email,
           password,
         });
-
         if (error) throw error;
       }
     } catch (error) {
@@ -119,109 +151,114 @@ export default function App() {
   }
 
   async function loadApiaries() {
-    if (!session) return;
-
-    setApiaryLoading(true);
-    setApiaryError("");
-
     const { data, error } = await supabase
       .from("apiaries")
       .select("*")
       .order("created_at", { ascending: false });
 
-    if (error) {
-      setApiaryError("Arılık kayıtları yüklenemedi: " + error.message);
-    } else {
-      setApiaries((data ?? []) as Apiary[]);
-    }
+    if (error) throw error;
+    setApiaries((data ?? []) as Apiary[]);
+  }
 
-    setApiaryLoading(false);
+  async function loadHives() {
+    const { data, error } = await supabase
+      .from("hives")
+      .select("*")
+      .order("hive_number", { ascending: true });
+
+    if (error) throw error;
+    setHives((data ?? []) as Hive[]);
+  }
+
+  async function refreshData() {
+    setDataLoading(true);
+    setError("");
+
+    try {
+      await loadApiaries();
+      await loadHives();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Veriler yüklenemedi.");
+    } finally {
+      setDataLoading(false);
+    }
   }
 
   useEffect(() => {
-    if (active === "apiaries" && session) {
-      loadApiaries();
-    }
-  }, [active, session?.user.id]);
+    if (session) refreshData();
+  }, [session?.user.id]);
 
   function openNewApiary() {
-    setForm(emptyForm);
-    setEditingId(null);
-    setShowForm(true);
-    setApiaryError("");
+    setApiaryForm(emptyApiaryForm);
+    setApiaryEditingId(null);
+    setShowApiaryForm(true);
+    setError("");
   }
 
   function openEditApiary(apiary: Apiary) {
-    setForm({
+    setApiaryForm({
       name: apiary.name,
       location: apiary.location ?? "",
       altitude_m: apiary.altitude_m?.toString() ?? "",
       flora: apiary.flora ?? "",
       notes: apiary.notes ?? "",
     });
-    setEditingId(apiary.id);
-    setShowForm(true);
-    setApiaryError("");
+    setApiaryEditingId(apiary.id);
+    setShowApiaryForm(true);
+    setError("");
   }
 
   async function saveApiary(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!session) return;
 
-    setSaving(true);
-    setApiaryError("");
+    setSavingApiary(true);
+    setError("");
 
     const record = {
-      name: form.name.trim(),
-      location: form.location.trim() || null,
-      altitude_m: form.altitude_m.trim()
-        ? Number(form.altitude_m)
+      name: apiaryForm.name.trim(),
+      location: apiaryForm.location.trim() || null,
+      altitude_m: apiaryForm.altitude_m.trim()
+        ? Number(apiaryForm.altitude_m)
         : null,
-      flora: form.flora.trim() || null,
-      notes: form.notes.trim() || null,
+      flora: apiaryForm.flora.trim() || null,
+      notes: apiaryForm.notes.trim() || null,
     };
 
     if (
       record.altitude_m !== null &&
       (!Number.isFinite(record.altitude_m) || record.altitude_m < 0)
     ) {
-      setApiaryError("Rakım için geçerli bir sayı girin.");
-      setSaving(false);
+      setError("Geçerli bir rakım girin.");
+      setSavingApiary(false);
       return;
     }
 
-    const result = editingId
-      ? await supabase
-          .from("apiaries")
-          .update(record)
-          .eq("id", editingId)
-          .select()
-      : await supabase
-          .from("apiaries")
-          .insert({
-            ...record,
-            user_id: session.user.id,
-          })
-          .select();
+    const result = apiaryEditingId
+      ? await supabase.from("apiaries").update(record).eq("id", apiaryEditingId)
+      : await supabase.from("apiaries").insert({
+          ...record,
+          user_id: session.user.id,
+        });
 
     if (result.error) {
-      setApiaryError("Kayıt başarısız: " + result.error.message);
+      setError("Arılık kaydedilemedi: " + result.error.message);
     } else {
-      setShowForm(false);
-      setForm(emptyForm);
-      setEditingId(null);
-      await loadApiaries();
+      setShowApiaryForm(false);
+      setApiaryForm(emptyApiaryForm);
+      setApiaryEditingId(null);
+      await refreshData();
     }
 
-    setSaving(false);
+    setSavingApiary(false);
   }
 
   async function deleteApiary(apiary: Apiary) {
-    const confirmed = window.confirm(
-      `"${apiary.name}" arılığını silmek istediğinize emin misiniz?`
-    );
-
-    if (!confirmed) return;
+    if (
+      !window.confirm(
+        `"${apiary.name}" arılığını silmek istediğinize emin misiniz?`
+      )
+    ) return;
 
     const { error } = await supabase
       .from("apiaries")
@@ -229,9 +266,107 @@ export default function App() {
       .eq("id", apiary.id);
 
     if (error) {
-      setApiaryError("Silme işlemi başarısız: " + error.message);
+      setError("Arılık silinemedi: " + error.message);
     } else {
-      await loadApiaries();
+      await refreshData();
+    }
+  }
+
+  function openNewHive() {
+    setHiveForm({
+      ...emptyHiveForm,
+      apiary_id: apiaries[0]?.id ?? "",
+    });
+    setHiveEditingId(null);
+    setShowHiveForm(true);
+    setError("");
+  }
+
+  function openEditHive(hive: Hive) {
+    setHiveForm({
+      apiary_id: hive.apiary_id,
+      hive_number: hive.hive_number,
+      hive_type: hive.hive_type ?? "Langstroth",
+      brand: hive.brand ?? "",
+      status: hive.status,
+      installed_at: hive.installed_at ?? "",
+      notes: hive.notes ?? "",
+    });
+    setHiveEditingId(hive.id);
+    setShowHiveForm(true);
+    setError("");
+  }
+
+  async function saveHive(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) return;
+
+    setSavingHive(true);
+    setError("");
+
+    const number = hiveForm.hive_number.trim();
+
+    if (!number) {
+      setError("Kovan numarası girin.");
+      setSavingHive(false);
+      return;
+    }
+
+    const duplicate = hives.some(
+      (hive) =>
+        hive.id !== hiveEditingId &&
+        hive.apiary_id === hiveForm.apiary_id &&
+        hive.hive_number.toLowerCase() === number.toLowerCase()
+    );
+
+    if (duplicate) {
+      setError("Bu arılıkta bu kovan numarası zaten kullanılıyor.");
+      setSavingHive(false);
+      return;
+    }
+
+    const record = {
+      apiary_id: hiveForm.apiary_id,
+      hive_number: number,
+      hive_type: hiveForm.hive_type || null,
+      brand: hiveForm.brand.trim() || null,
+      status: hiveForm.status,
+      installed_at: hiveForm.installed_at || null,
+      notes: hiveForm.notes.trim() || null,
+    };
+
+    const result = hiveEditingId
+      ? await supabase.from("hives").update(record).eq("id", hiveEditingId)
+      : await supabase.from("hives").insert({
+          ...record,
+          user_id: session.user.id,
+        });
+
+    if (result.error) {
+      setError("Kovan kaydedilemedi: " + result.error.message);
+    } else {
+      setShowHiveForm(false);
+      setHiveForm(emptyHiveForm);
+      setHiveEditingId(null);
+      await refreshData();
+    }
+
+    setSavingHive(false);
+  }
+
+  async function deleteHive(hive: Hive) {
+    if (
+      !window.confirm(
+        `${hive.hive_number} numaralı kovanı silmek istediğinize emin misiniz?`
+      )
+    ) return;
+
+    const { error } = await supabase.from("hives").delete().eq("id", hive.id);
+
+    if (error) {
+      setError("Kovan silinemedi: " + error.message);
+    } else {
+      await refreshData();
     }
   }
 
@@ -246,7 +381,6 @@ export default function App() {
           <div className="auth-logo">♧</div>
           <div className="auth-brand">APIARY MANAGER</div>
           <div className="auth-version">2.0 · ARICILIK YÖNETİMİ</div>
-
           <h1>{isSignup ? "Yeni hesap oluştur" : "Hoş geldiniz"}</h1>
           <p className="auth-description">
             Arılığınızı ve kolonilerinizi tek merkezden yönetin.
@@ -257,21 +391,19 @@ export default function App() {
             <input
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
               placeholder="ornek@email.com"
               required
             />
-
             <label>Şifre</label>
             <input
               type="password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(e) => setPassword(e.target.value)}
               placeholder="En az 6 karakter"
               minLength={6}
               required
             />
-
             <button className="auth-submit" disabled={busy}>
               {busy ? "İşleniyor..." : isSignup ? "Hesap oluştur" : "Giriş yap"}
             </button>
@@ -347,7 +479,9 @@ export default function App() {
           </div>
         </header>
 
-        {active === "dashboard" ? (
+        {error && <div className="apiary-alert">{error}</div>}
+
+        {active === "dashboard" && (
           <section className="content">
             <div className="welcome">
               <div>
@@ -370,10 +504,10 @@ export default function App() {
 
             <div className="stats-grid">
               {[
-                ["Toplam Kovan", "0", "Kayıtlı kovan"],
+                ["Toplam Arılık", String(apiaries.length), "Kayıtlı arılık"],
+                ["Toplam Kovan", String(hives.length), "Kayıtlı kovan"],
                 ["Aktif Koloni", "0", "Yaşayan koloniler"],
-                ["Ana Arı", "0", "Kayıtlı ana arı"],
-                ["Arılık", String(apiaries.length), "Kayıtlı arılık"],
+                ["Son Kontrol", "—", "Henüz kontrol yok"],
               ].map(([label, value, note]) => (
                 <div className="stat-card" key={label}>
                   <span>{label}</span>
@@ -409,7 +543,10 @@ export default function App() {
                   <button
                     className="quick-link"
                     key={page}
-                    onClick={() => setActive(page)}
+                    onClick={() => {
+                      setActive(page);
+                      if (page === "hives") openNewHive();
+                    }}
                   >
                     <span>{icon}</span>
                     {label}
@@ -419,7 +556,9 @@ export default function App() {
               </div>
             </div>
           </section>
-        ) : active === "apiaries" ? (
+        )}
+
+        {active === "apiaries" && (
           <section className="content">
             <div className="section-heading">
               <div>
@@ -431,75 +570,71 @@ export default function App() {
               </button>
             </div>
 
-            {apiaryError && (
-              <div className="apiary-alert">{apiaryError}</div>
-            )}
-
-            {showForm && (
+            {showApiaryForm && (
               <div className="panel apiary-form-panel">
                 <div className="panel-heading">
-                  <h3>{editingId ? "Arılığı düzenle" : "Yeni arılık kaydı"}</h3>
+                  <h3>{apiaryEditingId ? "Arılığı düzenle" : "Yeni arılık kaydı"}</h3>
                 </div>
-
                 <form onSubmit={saveApiary} className="apiary-form">
                   <label>
                     Arılık adı *
                     <input
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                      placeholder="Örn. Yazıcık Merkez Arılığı"
+                      value={apiaryForm.name}
+                      onChange={(e) =>
+                        setApiaryForm({ ...apiaryForm, name: e.target.value })
+                      }
                       required
                     />
                   </label>
-
                   <label>
                     Konum
                     <input
-                      value={form.location}
-                      onChange={(e) => setForm({ ...form, location: e.target.value })}
+                      value={apiaryForm.location}
+                      onChange={(e) =>
+                        setApiaryForm({ ...apiaryForm, location: e.target.value })
+                      }
                       placeholder="İl, ilçe, köy veya mevki"
                     />
                   </label>
-
                   <label>
                     Rakım (metre)
                     <input
                       type="number"
                       min="0"
-                      value={form.altitude_m}
-                      onChange={(e) => setForm({ ...form, altitude_m: e.target.value })}
-                      placeholder="Örn. 850"
+                      value={apiaryForm.altitude_m}
+                      onChange={(e) =>
+                        setApiaryForm({ ...apiaryForm, altitude_m: e.target.value })
+                      }
                     />
                   </label>
-
                   <label>
                     Flora
                     <textarea
-                      value={form.flora}
-                      onChange={(e) => setForm({ ...form, flora: e.target.value })}
-                      placeholder="Örn. Ihlamur, yonca, meyve ağaçları..."
+                      value={apiaryForm.flora}
+                      onChange={(e) =>
+                        setApiaryForm({ ...apiaryForm, flora: e.target.value })
+                      }
                       rows={3}
                     />
                   </label>
-
                   <label>
                     Notlar
                     <textarea
-                      value={form.notes}
-                      onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                      placeholder="Arılıkla ilgili ek bilgiler..."
+                      value={apiaryForm.notes}
+                      onChange={(e) =>
+                        setApiaryForm({ ...apiaryForm, notes: e.target.value })
+                      }
                       rows={3}
                     />
                   </label>
-
                   <div className="apiary-form-actions">
-                    <button type="submit" className="apiary-primary-button" disabled={saving}>
-                      {saving ? "Kaydediliyor..." : editingId ? "Değişiklikleri kaydet" : "Arılığı kaydet"}
+                    <button className="apiary-primary-button" disabled={savingApiary}>
+                      {savingApiary ? "Kaydediliyor..." : "Kaydet"}
                     </button>
                     <button
                       type="button"
                       className="apiary-secondary-button"
-                      onClick={() => setShowForm(false)}
+                      onClick={() => setShowApiaryForm(false)}
                     >
                       Vazgeç
                     </button>
@@ -508,8 +643,8 @@ export default function App() {
               </div>
             )}
 
-            {apiaryLoading ? (
-              <div className="panel apiary-empty">Arılıklar yükleniyor...</div>
+            {dataLoading ? (
+              <div className="panel apiary-empty">Yükleniyor...</div>
             ) : apiaries.length === 0 ? (
               <div className="panel apiary-empty">
                 <div className="placeholder-icon">♧</div>
@@ -530,24 +665,17 @@ export default function App() {
                         <p>{apiary.location || "Konum belirtilmedi"}</p>
                       </div>
                     </div>
-
                     <div className="apiary-details">
                       <div>
                         <span>Rakım</span>
-                        <strong>
-                          {apiary.altitude_m !== null
-                            ? `${apiary.altitude_m} m`
-                            : "Belirtilmedi"}
-                        </strong>
+                        <strong>{apiary.altitude_m ?? "Belirtilmedi"}{apiary.altitude_m !== null ? " m" : ""}</strong>
                       </div>
                       <div>
                         <span>Flora</span>
                         <strong>{apiary.flora || "Belirtilmedi"}</strong>
                       </div>
                     </div>
-
                     {apiary.notes && <p className="apiary-notes">{apiary.notes}</p>}
-
                     <div className="apiary-card-actions">
                       <button
                         className="apiary-secondary-button"
@@ -567,7 +695,221 @@ export default function App() {
               </div>
             )}
           </section>
-        ) : (
+        )}
+
+        {active === "hives" && (
+          <section className="content">
+            <div className="section-heading">
+              <div>
+                <h2>Kovan envanteri</h2>
+                <p>Kovanlarınızı arılık bazında takip edin.</p>
+              </div>
+              <button
+                className="apiary-primary-button"
+                onClick={openNewHive}
+                disabled={apiaries.length === 0}
+              >
+                + Yeni kovan ekle
+              </button>
+            </div>
+
+            {showHiveForm && (
+              <div className="panel apiary-form-panel">
+                <div className="panel-heading">
+                  <h3>{hiveEditingId ? "Kovanı düzenle" : "Yeni kovan kaydı"}</h3>
+                </div>
+
+                <form onSubmit={saveHive} className="apiary-form">
+                  <label>
+                    Arılık *
+                    <select
+                      value={hiveForm.apiary_id}
+                      onChange={(e) =>
+                        setHiveForm({ ...hiveForm, apiary_id: e.target.value })
+                      }
+                      required
+                    >
+                      <option value="">Arılık seçin</option>
+                      {apiaries.map((apiary) => (
+                        <option key={apiary.id} value={apiary.id}>
+                          {apiary.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Kovan numarası *
+                    <input
+                      value={hiveForm.hive_number}
+                      onChange={(e) =>
+                        setHiveForm({ ...hiveForm, hive_number: e.target.value })
+                      }
+                      placeholder="Örn. 001"
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Kovan tipi
+                    <select
+                      value={hiveForm.hive_type}
+                      onChange={(e) =>
+                        setHiveForm({ ...hiveForm, hive_type: e.target.value })
+                      }
+                    >
+                      <option>Langstroth</option>
+                      <option>Dadant</option>
+                      <option>Yerli standart</option>
+                      <option>Diğer</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Marka
+                    <input
+                      value={hiveForm.brand}
+                      onChange={(e) =>
+                        setHiveForm({ ...hiveForm, brand: e.target.value })
+                      }
+                      placeholder="Örn. Apimaye"
+                    />
+                  </label>
+
+                  <label>
+                    Durum
+                    <select
+                      value={hiveForm.status}
+                      onChange={(e) =>
+                        setHiveForm({ ...hiveForm, status: e.target.value })
+                      }
+                    >
+                      {statuses.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Kurulum tarihi
+                    <input
+                      type="date"
+                      value={hiveForm.installed_at}
+                      onChange={(e) =>
+                        setHiveForm({ ...hiveForm, installed_at: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Notlar
+                    <textarea
+                      value={hiveForm.notes}
+                      onChange={(e) =>
+                        setHiveForm({ ...hiveForm, notes: e.target.value })
+                      }
+                      rows={3}
+                    />
+                  </label>
+
+                  <div className="apiary-form-actions">
+                    <button className="apiary-primary-button" disabled={savingHive}>
+                      {savingHive ? "Kaydediliyor..." : "Kovanı kaydet"}
+                    </button>
+                    <button
+                      type="button"
+                      className="apiary-secondary-button"
+                      onClick={() => setShowHiveForm(false)}
+                    >
+                      Vazgeç
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {apiaries.length === 0 ? (
+              <div className="panel apiary-empty">
+                <h2>Önce bir arılık eklemelisiniz</h2>
+                <p>Kovan kaydı oluşturmak için en az bir arılık gereklidir.</p>
+                <button
+                  className="apiary-primary-button"
+                  onClick={() => setActive("apiaries")}
+                >
+                  Arılıklara git
+                </button>
+              </div>
+            ) : dataLoading ? (
+              <div className="panel apiary-empty">Kovanlar yükleniyor...</div>
+            ) : hives.length === 0 ? (
+              <div className="panel apiary-empty">
+                <div className="placeholder-icon">▦</div>
+                <h2>Henüz kovan eklenmemiş</h2>
+                <p>İlk kovanınızı kaydederek envanterinizi oluşturmaya başlayın.</p>
+                <button className="apiary-primary-button" onClick={openNewHive}>
+                  + İlk kovanını ekle
+                </button>
+              </div>
+            ) : (
+              <div className="apiary-grid">
+                {hives.map((hive) => {
+                  const apiary = apiaries.find((item) => item.id === hive.apiary_id);
+                  return (
+                    <article className="panel apiary-card" key={hive.id}>
+                      <div className="apiary-card-top">
+                        <span className="apiary-card-icon">▦</span>
+                        <div>
+                          <h3>Kovan {hive.hive_number}</h3>
+                          <p>{apiary?.name ?? "Arılık bulunamadı"}</p>
+                        </div>
+                      </div>
+
+                      <div className="apiary-details">
+                        <div>
+                          <span>Tip</span>
+                          <strong>{hive.hive_type || "Belirtilmedi"}</strong>
+                        </div>
+                        <div>
+                          <span>Marka</span>
+                          <strong>{hive.brand || "Belirtilmedi"}</strong>
+                        </div>
+                        <div>
+                          <span>Durum</span>
+                          <strong>{hive.status}</strong>
+                        </div>
+                        <div>
+                          <span>Kurulum</span>
+                          <strong>{hive.installed_at || "Belirtilmedi"}</strong>
+                        </div>
+                      </div>
+
+                      {hive.notes && <p className="apiary-notes">{hive.notes}</p>}
+
+                      <div className="apiary-card-actions">
+                        <button
+                          className="apiary-secondary-button"
+                          onClick={() => openEditHive(hive)}
+                        >
+                          Düzenle
+                        </button>
+                        <button
+                          className="apiary-delete-button"
+                          onClick={() => deleteHive(hive)}
+                        >
+                          Sil
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {!["dashboard", "apiaries", "hives"].includes(active) && (
           <section className="content">
             <div className="panel module-placeholder">
               <span className="placeholder-icon">🐝</span>
@@ -575,10 +917,7 @@ export default function App() {
               <p>
                 Bu modülün ayrıntılı özelliklerini geliştirme aşamasında ekleyeceğiz.
               </p>
-              <button
-                className="back-button"
-                onClick={() => setActive("dashboard")}
-              >
+              <button className="back-button" onClick={() => setActive("dashboard")}>
                 Genel bakışa dön
               </button>
             </div>
