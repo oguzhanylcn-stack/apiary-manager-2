@@ -2,6 +2,34 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 
+type Apiary = {
+  id: string;
+  user_id: string;
+  name: string;
+  location: string | null;
+  altitude_m: number | null;
+  flora: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type ApiaryForm = {
+  name: string;
+  location: string;
+  altitude_m: string;
+  flora: string;
+  notes: string;
+};
+
+const emptyForm: ApiaryForm = {
+  name: "",
+  location: "",
+  altitude_m: "",
+  flora: "",
+  notes: "",
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış", icon: "⌂" },
   { id: "apiaries", label: "Arılıklar", icon: "♧" },
@@ -26,6 +54,14 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState("dashboard");
+
+  const [apiaries, setApiaries] = useState<Apiary[]>([]);
+  const [apiaryLoading, setApiaryLoading] = useState(false);
+  const [apiaryError, setApiaryError] = useState("");
+  const [form, setForm] = useState<ApiaryForm>(emptyForm);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -58,7 +94,7 @@ export default function App() {
         if (error) throw error;
 
         if (!data.session) {
-          setMessage("Kayıt oluşturuldu. E-posta adresinize gelen doğrulama bağlantısını kontrol edin.");
+          setMessage("Kayıt oluşturuldu. E-posta doğrulamanızı kontrol edin.");
         } else {
           setMessage("Hesabınız oluşturuldu.");
         }
@@ -71,9 +107,7 @@ export default function App() {
         if (error) throw error;
       }
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Bir hata oluştu."
-      );
+      setMessage(error instanceof Error ? error.message : "Bir hata oluştu.");
     } finally {
       setBusy(false);
     }
@@ -82,6 +116,123 @@ export default function App() {
   async function handleLogout() {
     const { error } = await supabase.auth.signOut();
     if (error) setMessage(error.message);
+  }
+
+  async function loadApiaries() {
+    if (!session) return;
+
+    setApiaryLoading(true);
+    setApiaryError("");
+
+    const { data, error } = await supabase
+      .from("apiaries")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setApiaryError("Arılık kayıtları yüklenemedi: " + error.message);
+    } else {
+      setApiaries((data ?? []) as Apiary[]);
+    }
+
+    setApiaryLoading(false);
+  }
+
+  useEffect(() => {
+    if (active === "apiaries" && session) {
+      loadApiaries();
+    }
+  }, [active, session?.user.id]);
+
+  function openNewApiary() {
+    setForm(emptyForm);
+    setEditingId(null);
+    setShowForm(true);
+    setApiaryError("");
+  }
+
+  function openEditApiary(apiary: Apiary) {
+    setForm({
+      name: apiary.name,
+      location: apiary.location ?? "",
+      altitude_m: apiary.altitude_m?.toString() ?? "",
+      flora: apiary.flora ?? "",
+      notes: apiary.notes ?? "",
+    });
+    setEditingId(apiary.id);
+    setShowForm(true);
+    setApiaryError("");
+  }
+
+  async function saveApiary(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) return;
+
+    setSaving(true);
+    setApiaryError("");
+
+    const record = {
+      name: form.name.trim(),
+      location: form.location.trim() || null,
+      altitude_m: form.altitude_m.trim()
+        ? Number(form.altitude_m)
+        : null,
+      flora: form.flora.trim() || null,
+      notes: form.notes.trim() || null,
+    };
+
+    if (
+      record.altitude_m !== null &&
+      (!Number.isFinite(record.altitude_m) || record.altitude_m < 0)
+    ) {
+      setApiaryError("Rakım için geçerli bir sayı girin.");
+      setSaving(false);
+      return;
+    }
+
+    const result = editingId
+      ? await supabase
+          .from("apiaries")
+          .update(record)
+          .eq("id", editingId)
+          .select()
+      : await supabase
+          .from("apiaries")
+          .insert({
+            ...record,
+            user_id: session.user.id,
+          })
+          .select();
+
+    if (result.error) {
+      setApiaryError("Kayıt başarısız: " + result.error.message);
+    } else {
+      setShowForm(false);
+      setForm(emptyForm);
+      setEditingId(null);
+      await loadApiaries();
+    }
+
+    setSaving(false);
+  }
+
+  async function deleteApiary(apiary: Apiary) {
+    const confirmed = window.confirm(
+      `"${apiary.name}" arılığını silmek istediğinize emin misiniz?`
+    );
+
+    if (!confirmed) return;
+
+    const { error } = await supabase
+      .from("apiaries")
+      .delete()
+      .eq("id", apiary.id);
+
+    if (error) {
+      setApiaryError("Silme işlemi başarısız: " + error.message);
+    } else {
+      await loadApiaries();
+    }
   }
 
   if (loading) {
@@ -122,11 +273,7 @@ export default function App() {
             />
 
             <button className="auth-submit" disabled={busy}>
-              {busy
-                ? "İşleniyor..."
-                : isSignup
-                  ? "Hesap oluştur"
-                  : "Giriş yap"}
+              {busy ? "İşleniyor..." : isSignup ? "Hesap oluştur" : "Giriş yap"}
             </button>
           </form>
 
@@ -226,7 +373,7 @@ export default function App() {
                 ["Toplam Kovan", "0", "Kayıtlı kovan"],
                 ["Aktif Koloni", "0", "Yaşayan koloniler"],
                 ["Ana Arı", "0", "Kayıtlı ana arı"],
-                ["Son Kontrol", "—", "Henüz kontrol yok"],
+                ["Arılık", String(apiaries.length), "Kayıtlı arılık"],
               ].map(([label, value, note]) => (
                 <div className="stat-card" key={label}>
                   <span>{label}</span>
@@ -271,6 +418,154 @@ export default function App() {
                 ))}
               </div>
             </div>
+          </section>
+        ) : active === "apiaries" ? (
+          <section className="content">
+            <div className="section-heading">
+              <div>
+                <h2>Arılık yönetimi</h2>
+                <p>Arılıklarınızı kaydedin ve bilgilerini yönetin.</p>
+              </div>
+              <button className="apiary-primary-button" onClick={openNewApiary}>
+                + Yeni arılık ekle
+              </button>
+            </div>
+
+            {apiaryError && (
+              <div className="apiary-alert">{apiaryError}</div>
+            )}
+
+            {showForm && (
+              <div className="panel apiary-form-panel">
+                <div className="panel-heading">
+                  <h3>{editingId ? "Arılığı düzenle" : "Yeni arılık kaydı"}</h3>
+                </div>
+
+                <form onSubmit={saveApiary} className="apiary-form">
+                  <label>
+                    Arılık adı *
+                    <input
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      placeholder="Örn. Yazıcık Merkez Arılığı"
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Konum
+                    <input
+                      value={form.location}
+                      onChange={(e) => setForm({ ...form, location: e.target.value })}
+                      placeholder="İl, ilçe, köy veya mevki"
+                    />
+                  </label>
+
+                  <label>
+                    Rakım (metre)
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.altitude_m}
+                      onChange={(e) => setForm({ ...form, altitude_m: e.target.value })}
+                      placeholder="Örn. 850"
+                    />
+                  </label>
+
+                  <label>
+                    Flora
+                    <textarea
+                      value={form.flora}
+                      onChange={(e) => setForm({ ...form, flora: e.target.value })}
+                      placeholder="Örn. Ihlamur, yonca, meyve ağaçları..."
+                      rows={3}
+                    />
+                  </label>
+
+                  <label>
+                    Notlar
+                    <textarea
+                      value={form.notes}
+                      onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                      placeholder="Arılıkla ilgili ek bilgiler..."
+                      rows={3}
+                    />
+                  </label>
+
+                  <div className="apiary-form-actions">
+                    <button type="submit" className="apiary-primary-button" disabled={saving}>
+                      {saving ? "Kaydediliyor..." : editingId ? "Değişiklikleri kaydet" : "Arılığı kaydet"}
+                    </button>
+                    <button
+                      type="button"
+                      className="apiary-secondary-button"
+                      onClick={() => setShowForm(false)}
+                    >
+                      Vazgeç
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {apiaryLoading ? (
+              <div className="panel apiary-empty">Arılıklar yükleniyor...</div>
+            ) : apiaries.length === 0 ? (
+              <div className="panel apiary-empty">
+                <div className="placeholder-icon">♧</div>
+                <h2>Henüz arılık eklenmemiş</h2>
+                <p>İlk arılığınızı ekleyerek başlayabilirsiniz.</p>
+                <button className="apiary-primary-button" onClick={openNewApiary}>
+                  + İlk arılığını ekle
+                </button>
+              </div>
+            ) : (
+              <div className="apiary-grid">
+                {apiaries.map((apiary) => (
+                  <article className="panel apiary-card" key={apiary.id}>
+                    <div className="apiary-card-top">
+                      <span className="apiary-card-icon">♧</span>
+                      <div>
+                        <h3>{apiary.name}</h3>
+                        <p>{apiary.location || "Konum belirtilmedi"}</p>
+                      </div>
+                    </div>
+
+                    <div className="apiary-details">
+                      <div>
+                        <span>Rakım</span>
+                        <strong>
+                          {apiary.altitude_m !== null
+                            ? `${apiary.altitude_m} m`
+                            : "Belirtilmedi"}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Flora</span>
+                        <strong>{apiary.flora || "Belirtilmedi"}</strong>
+                      </div>
+                    </div>
+
+                    {apiary.notes && <p className="apiary-notes">{apiary.notes}</p>}
+
+                    <div className="apiary-card-actions">
+                      <button
+                        className="apiary-secondary-button"
+                        onClick={() => openEditApiary(apiary)}
+                      >
+                        Düzenle
+                      </button>
+                      <button
+                        className="apiary-delete-button"
+                        onClick={() => deleteApiary(apiary)}
+                      >
+                        Sil
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
         ) : (
           <section className="content">
