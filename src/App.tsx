@@ -115,6 +115,19 @@ type ColonyEvent = {
   notes: string | null;
 };
 
+type InventoryItem = {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  minimum_quantity: number;
+  unit_cost: number | null;
+  supplier: string | null;
+  purchased_at: string | null;
+  notes: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -227,6 +240,18 @@ const emptyHarvestRecord = {
   notes: "",
 };
 
+const emptyInventoryItem = {
+  name: "",
+  category: "Kovan ekipmanı",
+  quantity: "0",
+  unit: "adet",
+  minimum_quantity: "0",
+  unit_cost: "",
+  supplier: "",
+  purchased_at: new Date().toISOString().slice(0, 10),
+  notes: "",
+};
+
 const emptyColonyEvent = {
   colony_id: "",
   related_colony_id: "",
@@ -254,6 +279,7 @@ export default function App() {
   const [feedingRecords, setFeedingRecords] = useState<FeedingRecord[]>([]);
   const [harvestRecords, setHarvestRecords] = useState<HarvestRecord[]>([]);
   const [colonyEvents, setColonyEvents] = useState<ColonyEvent[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
@@ -269,6 +295,9 @@ export default function App() {
   const [showColonyEventForm, setShowColonyEventForm] = useState(false);
   const [editingHarvest, setEditingHarvest] = useState<string | null>(null);
   const [showHarvestForm, setShowHarvestForm] = useState(false);
+  const [inventoryForm, setInventoryForm] = useState(emptyInventoryItem);
+  const [editingInventory, setEditingInventory] = useState<string | null>(null);
+  const [showInventoryForm, setShowInventoryForm] = useState(false);
   const [editingFeeding, setEditingFeeding] = useState<string | null>(null);
   const [showFeedingForm, setShowFeedingForm] = useState(false);
 
@@ -313,6 +342,7 @@ export default function App() {
       setHealthRecords([]);
       setFeedingRecords([]);
       setHarvestRecords([]);
+      setInventoryItems([]);
       setColonyEvents([]);
     }
   }, [session?.user.id]);
@@ -330,6 +360,7 @@ export default function App() {
       feedingResult,
       harvestResult,
       colonyEventResult,
+      inventoryResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
@@ -340,6 +371,7 @@ export default function App() {
       supabase.from("feeding_records").select("*").order("fed_at", { ascending: false }),
       supabase.from("harvest_records").select("*").order("harvested_at", { ascending: false }),
       supabase.from("colony_events").select("*").order("event_date", { ascending: false }),
+      supabase.from("inventory_items").select("*").order("name"),
     ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
@@ -365,6 +397,8 @@ export default function App() {
     else setHarvestRecords((harvestResult.data || []) as HarvestRecord[]);
     if (colonyEventResult.error) console.error(colonyEventResult.error);
     else setColonyEvents((colonyEventResult.data || []) as ColonyEvent[]);
+    if (inventoryResult.error) console.error(inventoryResult.error);
+    else setInventoryItems((inventoryResult.data || []) as InventoryItem[]);
     
     setDataLoading(false);
   }
@@ -976,6 +1010,79 @@ async function deleteColonyEvent(id: string) {
   await refreshData();
   notify("Koloni olayı silindi.");
 }
+
+  async function saveInventoryItem() {
+  if (!inventoryForm.name.trim()) {
+    notify("Malzeme adı zorunludur.");
+    return;
+  }
+
+  const payload = {
+    name: inventoryForm.name.trim(),
+    category: inventoryForm.category,
+    quantity: Number(inventoryForm.quantity || 0),
+    unit: inventoryForm.unit,
+    minimum_quantity: Number(inventoryForm.minimum_quantity || 0),
+    unit_cost: inventoryForm.unit_cost ? Number(inventoryForm.unit_cost) : null,
+    supplier: inventoryForm.supplier || null,
+    purchased_at: inventoryForm.purchased_at || null,
+    notes: inventoryForm.notes || null,
+    user_id: session?.user.id,
+  };
+
+  const result = editingInventory
+    ? await supabase.from("inventory_items").update(payload).eq("id", editingInventory)
+    : await supabase.from("inventory_items").insert(payload);
+
+  if (result.error) {
+    notify("Envanter kaydedilemedi: " + result.error.message);
+    return;
+  }
+
+  setShowInventoryForm(false);
+  setInventoryForm(emptyInventoryItem);
+  setEditingInventory(null);
+  await refreshData();
+  notify("Envanter kaydedildi.");
+}
+
+async function deleteInventoryItem(id: string) {
+  if (!window.confirm("Bu envanter kaydını silmek istediğinize emin misiniz?")) return;
+
+  const result = await supabase.from("inventory_items").delete().eq("id", id);
+
+  if (result.error) {
+    notify("Envanter silinemedi: " + result.error.message);
+    return;
+  }
+
+  await refreshData();
+  notify("Envanter kaydı silindi.");
+}
+
+function openNewInventoryItem() {
+  setInventoryForm(emptyInventoryItem);
+  setEditingInventory(null);
+  setShowInventoryForm(true);
+}
+
+function openEditInventoryItem(item: InventoryItem) {
+  setInventoryForm({
+    name: item.name,
+    category: item.category,
+    quantity: String(item.quantity ?? 0),
+    unit: item.unit,
+    minimum_quantity: String(item.minimum_quantity ?? 0),
+    unit_cost: item.unit_cost == null ? "" : String(item.unit_cost),
+    supplier: item.supplier || "",
+    purchased_at: item.purchased_at || "",
+    notes: item.notes || "",
+  });
+
+  setEditingInventory(item.id);
+  setShowInventoryForm(true);
+}
+  
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
 
   if (loading) {
@@ -1880,8 +1987,122 @@ async function deleteColonyEvent(id: string) {
               </div>
             </>
           )}
+          {active === "inventory" && (
+  <>
+    <div className="module-heading">
+      <div>
+        <h2>Envanter</h2>
+        <p>Arıcılık malzemelerini ve stok durumunu takip edin.</p>
+      </div>
+      <button className="apiary-primary-button" onClick={openNewInventoryItem}>
+        + Malzeme Ekle
+      </button>
+    </div>
 
-          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest"].includes(active) && (
+    {showInventoryForm && (
+      <div className="apiary-form">
+        <h3>{editingInventory ? "Malzemeyi Düzenle" : "Yeni Malzeme"}</h3>
+
+        <label>Malzeme adı</label>
+        <input
+          value={inventoryForm.name}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, name: e.target.value })}
+          placeholder="Örn. Temel petek"
+        />
+
+        <label>Kategori</label>
+        <select
+          value={inventoryForm.category}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, category: e.target.value })}
+        >
+          <option>Kovan</option>
+          <option>Kovan ekipmanı</option>
+          <option>Çerçeve ve petek</option>
+          <option>Arıcılık aletleri</option>
+          <option>Besleme</option>
+          <option>Sağlık/Varroa</option>
+          <option>Koruyucu kıyafet</option>
+          <option>Diğer</option>
+        </select>
+
+        <label>Miktar</label>
+        <input type="number" min="0" step="0.01" value={inventoryForm.quantity}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, quantity: e.target.value })} />
+
+        <label>Birim</label>
+        <select value={inventoryForm.unit}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, unit: e.target.value })}>
+          <option>adet</option>
+          <option>kg</option>
+          <option>gram</option>
+          <option>litre</option>
+          <option>ml</option>
+          <option>paket</option>
+          <option>kutu</option>
+          <option>rulo</option>
+        </select>
+
+        <label>Minimum stok miktarı</label>
+        <input type="number" min="0" step="0.01" value={inventoryForm.minimum_quantity}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, minimum_quantity: e.target.value })} />
+
+        <label>Birim maliyet (TL)</label>
+        <input type="number" min="0" step="0.01" value={inventoryForm.unit_cost}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, unit_cost: e.target.value })} />
+
+        <label>Tedarikçi</label>
+        <input value={inventoryForm.supplier}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, supplier: e.target.value })} />
+
+        <label>Alış tarihi</label>
+        <input type="date" value={inventoryForm.purchased_at}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, purchased_at: e.target.value })} />
+
+        <label>Notlar</label>
+        <textarea value={inventoryForm.notes}
+          onChange={(e) => setInventoryForm({ ...inventoryForm, notes: e.target.value })} />
+
+        <button className="apiary-primary-button" onClick={saveInventoryItem}>Kaydet</button>
+        <button className="back-button" onClick={() => {
+          setShowInventoryForm(false);
+          setEditingInventory(null);
+          setInventoryForm(emptyInventoryItem);
+        }}>Vazgeç</button>
+      </div>
+    )}
+
+     <div className="apiary-grid">
+      {inventoryItems.map((item) => (
+        <div className="apiary-card" key={item.id}>
+          <h3>{item.name}</h3>
+          <p>Kategori: {item.category}</p>
+          <p>Stok: {item.quantity} {item.unit}</p>
+          <p>Minimum stok: {item.minimum_quantity} {item.unit}</p>
+
+          {item.minimum_quantity > 0 && item.quantity <= item.minimum_quantity && (
+            <p style={{ color: "#dc2626", fontWeight: "bold" }}>
+              Stok az! Malzeme takviyesi gerekli.
+            </p>
+          )}
+
+          <p>Birim maliyet: {item.unit_cost ?? "-"} TL</p>
+          <p>Tedarikçi: {item.supplier || "-"}</p>
+          <p>Alış tarihi: {item.purchased_at || "-"}</p>
+          <p>Not: {item.notes || "-"}</p>
+
+          <button onClick={() => openEditInventoryItem(item)}>Düzenle</button>
+          <button onClick={() => deleteInventoryItem(item.id)}>Sil</button>
+        </div>
+      ))}
+
+      {inventoryItems.length === 0 && (
+        <p>Henüz envanter kaydı eklenmemiş.</p>
+      )}
+    </div>
+  </>
+)}
+
+         {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory"].includes(active) && (
             <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
