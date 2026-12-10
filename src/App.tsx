@@ -80,6 +80,20 @@ type HealthRecord = {
   notes: string | null;
 };
 
+type FeedingRecord = {
+  id: string;
+  colony_id: string;
+  fed_at: string;
+  feed_type: string;
+  product_name: string | null;
+  amount: number | null;
+  unit: string | null;
+  syrup_ratio: string | null;
+  method: string | null;
+  reason: string | null;
+  notes: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -169,6 +183,19 @@ const emptyHealthRecord = {
   notes: "",
 };
 
+const emptyFeedingRecord = {
+  colony_id: "",
+  fed_at: new Date().toISOString().slice(0, 10),
+  feed_type: "syrup",
+  product_name: "",
+  amount: "",
+  unit: "litre",
+  syrup_ratio: "",
+  method: "",
+  reason: "",
+  notes: "",
+};
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -185,6 +212,7 @@ export default function App() {
   const [queens, setQueens] = useState<Queen[]>([]);
   const [inspections, setInspections] = useState<Inspection[]>([]);
   const [healthRecords, setHealthRecords] = useState<HealthRecord[]>([]);
+  const [feedingRecords, setFeedingRecords] = useState<FeedingRecord[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
@@ -193,6 +221,9 @@ export default function App() {
   const [queenForm, setQueenForm] = useState(emptyQueen);
   const [inspectionForm, setInspectionForm] = useState(emptyInspection);
   const [healthForm, setHealthForm] = useState(emptyHealthRecord);
+  const [feedingForm, setFeedingForm] = useState(emptyFeedingRecord);
+  const [editingFeeding, setEditingFeeding] = useState<string | null>(null);
+  const [showFeedingForm, setShowFeedingForm] = useState(false);
 
   const [editingApiary, setEditingApiary] = useState<string | null>(null);
   const [editingHive, setEditingHive] = useState<string | null>(null);
@@ -233,6 +264,7 @@ export default function App() {
       setQueens([]);
       setInspections([]);
       setHealthRecords([]);
+      setFeedingRecords([]);
     }
   }, [session?.user.id]);
 
@@ -246,6 +278,7 @@ export default function App() {
       queenResult,
       inspectionResult,
       healthResult,
+      feedingResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
@@ -253,6 +286,7 @@ export default function App() {
       supabase.from("queens").select("*").order("created_at"),
       supabase.from("inspections").select("*").order("inspected_at", { ascending: false }),
       supabase.from("health_records").select("*").order("applied_at", { ascending: false }),
+      supabase.from("feeding_records").select("*").order("fed_at", { ascending: false }),
     ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
@@ -272,7 +306,9 @@ export default function App() {
 
     if (healthResult.error) setNotice(healthResult.error.message);
     else setHealthRecords((healthResult.data || []) as HealthRecord[]);
-
+    if (feedingResult.error) console.error(feedingResult.error);
+    else setFeedingRecords((feedingResult.data || []) as FeedingRecord[]);
+    
     setDataLoading(false);
   }
 
@@ -740,6 +776,55 @@ export default function App() {
     notify("Sağlık kaydı silindi.");
   }
 
+    async function saveFeeding() {
+    if (!feedingForm.colony_id || !feedingForm.fed_at) {
+      notify("Koloni ve besleme tarihi zorunludur.");
+      return;
+    }
+
+    const payload = {
+      colony_id: feedingForm.colony_id,
+      fed_at: feedingForm.fed_at,
+      feed_type: feedingForm.feed_type,
+      product_name: feedingForm.product_name || null,
+      amount: feedingForm.amount ? Number(feedingForm.amount) : null,
+      unit: feedingForm.unit || null,
+      syrup_ratio: feedingForm.syrup_ratio || null,
+      method: feedingForm.method || null,
+      reason: feedingForm.reason || null,
+      notes: feedingForm.notes || null,
+      user_id: session?.user.id,
+    };
+
+    const result = editingFeeding
+      ? await supabase.from("feeding_records").update(payload).eq("id", editingFeeding)
+      : await supabase.from("feeding_records").insert(payload);
+
+    if (result.error) {
+      notify("Besleme kaydı kaydedilemedi: " + result.error.message);
+      return;
+    }
+
+    setShowFeedingForm(false);
+    setFeedingForm(emptyFeedingRecord);
+    setEditingFeeding(null);
+    await refreshData();
+    notify("Besleme kaydı kaydedildi.");
+  }
+  
+    async function deleteFeeding(id: string) {
+    if (!window.confirm("Bu besleme kaydını silmek istediğinize emin misiniz?")) return;
+
+    const result = await supabase.from("feeding_records").delete().eq("id", id);
+
+    if (result.error) {
+      notify("Besleme kaydı silinemedi: " + result.error.message);
+      return;
+    }
+
+    await refreshData();
+    notify("Besleme kaydı silindi.");
+  }
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
 
   if (loading) {
@@ -1251,7 +1336,175 @@ export default function App() {
             </>
           )}
 
-          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health"].includes(active) && (
+           {active === "feeding" && (
+            <>
+              <div className="module-heading">
+                <div>
+                  <h2>Besleme Yönetimi</h2>
+                  <p>Kolonilerin şurup, kek ve diğer besleme kayıtlarını takip edin.</p>
+                </div>
+                <button
+                  className="apiary-primary-button"
+                  onClick={() => {
+                    setFeedingForm({
+                      ...emptyFeedingRecord,
+                      fed_at: new Date().toISOString().slice(0, 10),
+                    });
+                    setEditingFeeding(null);
+                    setShowFeedingForm(true);
+                  }}
+                  disabled={colonies.length === 0}
+                >
+                  + Yeni Besleme Kaydı
+                </button>
+              </div>
+
+              {showFeedingForm && (
+                <div className="apiary-form">
+                  <h3>{editingFeeding ? "Besleme Kaydını Düzenle" : "Yeni Besleme Kaydı"}</h3>
+
+                  <label>Koloni</label>
+                  <select
+                    value={feedingForm.colony_id}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, colony_id: e.target.value })}
+                  >
+                    <option value="">Koloni seçin</option>
+                    {colonies.map((c) => (
+                      <option key={c.id} value={c.id}>{c.colony_code}</option>
+                    ))}
+                  </select>
+
+                  <label>Besleme Tarihi</label>
+                  <input
+                    type="date"
+                    value={feedingForm.fed_at}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, fed_at: e.target.value })}
+                  />
+
+                  <label>Besleme Türü</label>
+                  <select
+                    value={feedingForm.feed_type}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, feed_type: e.target.value })}
+                  >
+                    <option value="syrup">Şurup</option>
+                    <option value="fondant">Arı keki</option>
+                    <option value="honey">Bal</option>
+                    <option value="pollen">Polen / Protein</option>
+                    <option value="other">Diğer</option>
+                  </select>
+
+                  <label>Ürün / Yem Adı</label>
+                  <input
+                    value={feedingForm.product_name}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, product_name: e.target.value })}
+                    placeholder="Örn. Şeker şurubu"
+                  />
+
+                  <label>Miktar</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={feedingForm.amount}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, amount: e.target.value })}
+                    placeholder="Örn. 1"
+                  />
+
+                  <label>Birim</label>
+                  <select
+                    value={feedingForm.unit}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, unit: e.target.value })}
+                  >
+                    <option value="litre">Litre</option>
+                    <option value="kg">Kilogram</option>
+                    <option value="gram">Gram</option>
+                    <option value="adet">Adet</option>
+                  </select>
+
+                  <label>Şurup Oranı</label>
+                  <input
+                    value={feedingForm.syrup_ratio}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, syrup_ratio: e.target.value })}
+                    placeholder="Örn. 1:1 veya 2:1"
+                  />
+
+                  <label>Verilme Yöntemi</label>
+                  <input
+                    value={feedingForm.method}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, method: e.target.value })}
+                    placeholder="Örn. Üst yemlik"
+                  />
+
+                  <label>Besleme Nedeni</label>
+                  <input
+                    value={feedingForm.reason}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, reason: e.target.value })}
+                    placeholder="Örn. Kışlık stok hazırlığı"
+                  />
+
+                  <label>Notlar</label>
+                  <textarea
+                    value={feedingForm.notes}
+                    onChange={(e) => setFeedingForm({ ...feedingForm, notes: e.target.value })}
+                    placeholder="Ek bilgiler"
+                  />
+
+                  <button className="apiary-primary-button" onClick={saveFeeding}>Besleme Kaydını Kaydet</button>
+                  <button
+                    className="back-button"
+                    onClick={() => {
+                      setShowFeedingForm(false);
+                      setEditingFeeding(null);
+                      setFeedingForm(emptyFeedingRecord);
+                    }}
+                  >
+                    Vazgeç
+                  </button>
+                </div>
+              )}
+
+              <div className="apiary-grid">
+                {feedingRecords.map((item) => (
+                  <div className="apiary-card" key={item.id}>
+                    <h3>
+                      {colonies.find((c) => c.id === item.colony_id)?.colony_code || "Koloni"}
+                      {" — "}
+                      {item.fed_at}
+                    </h3>
+                    <p>Besleme türü: {item.feed_type === "syrup" ? "Şurup" : item.feed_type === "fondant" ? "Arı keki" : item.feed_type === "honey" ? "Bal" : item.feed_type === "pollen" ? "Polen / Protein" : "Diğer"}</p>
+                    <p>Ürün: {item.product_name || "-"}</p>
+                    <p>Miktar: {item.amount ?? "-"} {item.unit || ""}</p>
+                    <p>Şurup oranı: {item.syrup_ratio || "-"}</p>
+                    <p>Yöntem: {item.method || "-"}</p>
+                    <p>Neden: {item.reason || "-"}</p>
+                    <p>Notlar: {item.notes || "-"}</p>
+                    <button onClick={() => {
+                      setFeedingForm({
+                        colony_id: item.colony_id,
+                        fed_at: item.fed_at,
+                        feed_type: item.feed_type,
+                        product_name: item.product_name || "",
+                        amount: item.amount?.toString() || "",
+                        unit: item.unit || "litre",
+                        syrup_ratio: item.syrup_ratio || "",
+                        method: item.method || "",
+                        reason: item.reason || "",
+                        notes: item.notes || "",
+                      });
+                      setEditingFeeding(item.id);
+                      setShowFeedingForm(true);
+                    }}>Düzenle</button>
+                    <button onClick={() => deleteFeeding(item.id)}>Sil</button>
+                  </div>
+                ))}
+                {feedingRecords.length === 0 && (
+                  <p>Henüz besleme kaydı eklenmemiş.</p>
+                )}
+              </div>
+            </>
+          )}
+
+          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding"].includes(active) && (
             <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
