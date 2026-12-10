@@ -65,6 +65,21 @@ type Inspection = {
   voice_transcript: string | null;
 };
 
+type HealthRecord = {
+  id: string;
+  colony_id: string;
+  applied_at: string;
+  category: string;
+  product_name: string | null;
+  active_ingredient: string | null;
+  dosage: string | null;
+  method: string | null;
+  reason: string | null;
+  withdrawal_until: string | null;
+  result: string | null;
+  notes: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -140,6 +155,20 @@ const emptyInspection = {
   voice_transcript: "",
 };
 
+const emptyHealthRecord = {
+  colony_id: "",
+  applied_at: new Date().toISOString().slice(0, 10),
+  category: "varroa",
+  product_name: "",
+  active_ingredient: "",
+  dosage: "",
+  method: "",
+  reason: "",
+  withdrawal_until: "",
+  result: "",
+  notes: "",
+};
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -155,6 +184,7 @@ export default function App() {
   const [colonies, setColonies] = useState<Colony[]>([]);
   const [queens, setQueens] = useState<Queen[]>([]);
   const [inspections, setInspections] = useState<Inspection[]>([]);
+  const [healthRecords, setHealthRecords] = useState<HealthRecord[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
@@ -162,18 +192,21 @@ export default function App() {
   const [colonyForm, setColonyForm] = useState(emptyColony);
   const [queenForm, setQueenForm] = useState(emptyQueen);
   const [inspectionForm, setInspectionForm] = useState(emptyInspection);
+  const [healthForm, setHealthForm] = useState(emptyHealthRecord);
 
   const [editingApiary, setEditingApiary] = useState<string | null>(null);
   const [editingHive, setEditingHive] = useState<string | null>(null);
   const [editingColony, setEditingColony] = useState<string | null>(null);
   const [editingQueen, setEditingQueen] = useState<string | null>(null);
   const [editingInspection, setEditingInspection] = useState<string | null>(null);
+  const [editingHealth, setEditingHealth] = useState<string | null>(null);
 
   const [showApiaryForm, setShowApiaryForm] = useState(false);
   const [showHiveForm, setShowHiveForm] = useState(false);
   const [showColonyForm, setShowColonyForm] = useState(false);
   const [showQueenForm, setShowQueenForm] = useState(false);
   const [showInspectionForm, setShowInspectionForm] = useState(false);
+  const [showHealthForm, setShowHealthForm] = useState(false);
 
   const [notice, setNotice] = useState("");
 
@@ -199,6 +232,7 @@ export default function App() {
       setColonies([]);
       setQueens([]);
       setInspections([]);
+      setHealthRecords([]);
     }
   }, [session?.user.id]);
 
@@ -211,12 +245,14 @@ export default function App() {
       colonyResult,
       queenResult,
       inspectionResult,
+      healthResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
       supabase.from("colonies").select("*").order("created_at"),
       supabase.from("queens").select("*").order("created_at"),
       supabase.from("inspections").select("*").order("inspected_at", { ascending: false }),
+      supabase.from("health_records").select("*").order("applied_at", { ascending: false }),
     ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
@@ -233,6 +269,9 @@ export default function App() {
 
     if (inspectionResult.error) setNotice(inspectionResult.error.message);
     else setInspections((inspectionResult.data || []) as Inspection[]);
+
+    if (healthResult.error) setNotice(healthResult.error.message);
+    else setHealthRecords((healthResult.data || []) as HealthRecord[]);
 
     setDataLoading(false);
   }
@@ -619,6 +658,88 @@ export default function App() {
     notify("Kontrol kaydı silindi.");
   }
 
+
+  // SAĞLIK VE VARROA KAYITLARI
+
+  function openNewHealth() {
+    setEditingHealth(null);
+    setHealthForm({
+      ...emptyHealthRecord,
+      colony_id: colonies[0]?.id || "",
+      applied_at: new Date().toISOString().slice(0, 10),
+    });
+    setShowHealthForm(true);
+  }
+
+  function openEditHealth(item: HealthRecord) {
+    setEditingHealth(item.id);
+    setHealthForm({
+      colony_id: item.colony_id || "",
+      applied_at: item.applied_at || "",
+      category: item.category || "varroa",
+      product_name: item.product_name || "",
+      active_ingredient: item.active_ingredient || "",
+      dosage: item.dosage || "",
+      method: item.method || "",
+      reason: item.reason || "",
+      withdrawal_until: item.withdrawal_until || "",
+      result: item.result || "",
+      notes: item.notes || "",
+    });
+    setShowHealthForm(true);
+  }
+
+  async function saveHealth() {
+    if (!healthForm.colony_id || !healthForm.applied_at) {
+      notify("Koloni ve uygulama tarihi zorunludur.");
+      return;
+    }
+
+    const payload = {
+      colony_id: healthForm.colony_id,
+      applied_at: healthForm.applied_at,
+      category: healthForm.category,
+      product_name: healthForm.product_name || null,
+      active_ingredient: healthForm.active_ingredient || null,
+      dosage: healthForm.dosage || null,
+      method: healthForm.method || null,
+      reason: healthForm.reason || null,
+      withdrawal_until: healthForm.withdrawal_until || null,
+      result: healthForm.result || null,
+      notes: healthForm.notes || null,
+      user_id: session?.user.id,
+    };
+
+    const result = editingHealth
+      ? await supabase.from("health_records").update(payload).eq("id", editingHealth)
+      : await supabase.from("health_records").insert(payload);
+
+    if (result.error) {
+      notify("Sağlık kaydı kaydedilemedi: " + result.error.message);
+      return;
+    }
+
+    setShowHealthForm(false);
+    setHealthForm(emptyHealthRecord);
+    setEditingHealth(null);
+    await refreshData();
+    notify("Sağlık kaydı kaydedildi.");
+  }
+
+  async function deleteHealth(id: string) {
+    if (!window.confirm("Bu sağlık kaydını silmek istediğinize emin misiniz?")) return;
+
+    const result = await supabase.from("health_records").delete().eq("id", id);
+
+    if (result.error) {
+      notify("Sağlık kaydı silinemedi: " + result.error.message);
+      return;
+    }
+
+    await refreshData();
+    notify("Sağlık kaydı silindi.");
+  }
+
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
 
   if (loading) {
@@ -969,7 +1090,168 @@ export default function App() {
             </>
           )}
 
-          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections"].includes(active) && (
+
+          {active === "health" && (
+            <>
+              <div className="module-heading">
+                <div>
+                  <h2>Sağlık ve Varroa</h2>
+                  <p>Kolonilerde yapılan varroa, hastalık ve tedavi uygulamalarını takip edin.</p>
+                </div>
+                <button
+                  className="apiary-primary-button"
+                  onClick={openNewHealth}
+                  disabled={colonies.length === 0}
+                >
+                  + Yeni Sağlık Kaydı
+                </button>
+              </div>
+
+              {colonies.length === 0 && (
+                <div className="panel">
+                  <p>Sağlık kaydı ekleyebilmek için önce en az bir koloni oluşturmalısınız.</p>
+                </div>
+              )}
+
+              {showHealthForm && (
+                <div className="apiary-form">
+                  <h3>{editingHealth ? "Sağlık Kaydını Düzenle" : "Yeni Sağlık / Varroa Kaydı"}</h3>
+
+                  <label>Koloni</label>
+                  <select
+                    value={healthForm.colony_id}
+                    onChange={(e) => setHealthForm({ ...healthForm, colony_id: e.target.value })}
+                  >
+                    <option value="">Koloni seçin</option>
+                    {colonies.map((c) => (
+                      <option key={c.id} value={c.id}>{c.colony_code}</option>
+                    ))}
+                  </select>
+
+                  <label>Uygulama Tarihi</label>
+                  <input
+                    type="date"
+                    value={healthForm.applied_at}
+                    onChange={(e) => setHealthForm({ ...healthForm, applied_at: e.target.value })}
+                  />
+
+                  <label>Kayıt Kategorisi</label>
+                  <select
+                    value={healthForm.category}
+                    onChange={(e) => setHealthForm({ ...healthForm, category: e.target.value })}
+                  >
+                    <option value="varroa">Varroa Mücadelesi</option>
+                    <option value="disease">Hastalık</option>
+                    <option value="treatment">Tedavi / İlaçlama</option>
+                    <option value="other">Diğer</option>
+                  </select>
+
+                  <label>Ürün / İlaç Adı</label>
+                  <input
+                    value={healthForm.product_name}
+                    onChange={(e) => setHealthForm({ ...healthForm, product_name: e.target.value })}
+                    placeholder="Ürün veya ilaç adı"
+                  />
+
+                  <label>Etken Madde</label>
+                  <input
+                    value={healthForm.active_ingredient}
+                    onChange={(e) => setHealthForm({ ...healthForm, active_ingredient: e.target.value })}
+                    placeholder="Örn. Oksalik asit"
+                  />
+
+                  <label>Doz / Miktar</label>
+                  <input
+                    value={healthForm.dosage}
+                    onChange={(e) => setHealthForm({ ...healthForm, dosage: e.target.value })}
+                    placeholder="Uygulanan doz veya miktar"
+                  />
+
+                  <label>Uygulama Yöntemi</label>
+                  <input
+                    value={healthForm.method}
+                    onChange={(e) => setHealthForm({ ...healthForm, method: e.target.value })}
+                    placeholder="Örn. Damlatma, buharlaştırma"
+                  />
+
+                  <label>Uygulama Nedeni / Gözlem</label>
+                  <textarea
+                    value={healthForm.reason}
+                    onChange={(e) => setHealthForm({ ...healthForm, reason: e.target.value })}
+                    placeholder="Uygulamanın nedeni veya gözlenen belirti"
+                  />
+
+                  <label>Bal Hasadı İçin Bekleme Bitiş Tarihi</label>
+                  <input
+                    type="date"
+                    value={healthForm.withdrawal_until}
+                    onChange={(e) => setHealthForm({ ...healthForm, withdrawal_until: e.target.value })}
+                  />
+
+                  <label>Uygulama Sonucu</label>
+                  <textarea
+                    value={healthForm.result}
+                    onChange={(e) => setHealthForm({ ...healthForm, result: e.target.value })}
+                    placeholder="Uygulama sonrası gözlemler"
+                  />
+
+                  <label>Notlar</label>
+                  <textarea
+                    value={healthForm.notes}
+                    onChange={(e) => setHealthForm({ ...healthForm, notes: e.target.value })}
+                    placeholder="Ek bilgiler"
+                  />
+
+                  <button className="apiary-primary-button" onClick={saveHealth}>Sağlık Kaydını Kaydet</button>
+                  <button
+                    className="back-button"
+                    onClick={() => {
+                      setShowHealthForm(false);
+                      setEditingHealth(null);
+                      setHealthForm(emptyHealthRecord);
+                    }}
+                  >
+                    Vazgeç
+                  </button>
+                </div>
+              )}
+
+              <div className="apiary-grid">
+                {healthRecords.map((item) => (
+                  <div className="apiary-card" key={item.id}>
+                    <h3>
+                      {colonies.find((c) => c.id === item.colony_id)?.colony_code || "Koloni"}
+                      {" — "}
+                      {item.applied_at}
+                    </h3>
+                    <p>
+                      Kategori: {
+                        item.category === "varroa" ? "Varroa Mücadelesi" :
+                        item.category === "disease" ? "Hastalık" :
+                        item.category === "treatment" ? "Tedavi / İlaçlama" :
+                        item.category === "other" ? "Diğer" : item.category
+                      }
+                    </p>
+                    <p>Ürün / İlaç: {item.product_name || "-"}</p>
+                    <p>Etken madde: {item.active_ingredient || "-"}</p>
+                    <p>Doz / Miktar: {item.dosage || "-"}</p>
+                    <p>Uygulama yöntemi: {item.method || "-"}</p>
+                    <p>Neden / Gözlem: {item.reason || "-"}</p>
+                    <p>Bekleme bitiş tarihi: {item.withdrawal_until || "-"}</p>
+                    <p>Sonuç: {item.result || "-"}</p>
+                    <p>Notlar: {item.notes || "-"}</p>
+                    <button onClick={() => openEditHealth(item)}>Düzenle</button>
+                    <button onClick={() => deleteHealth(item.id)}>Sil</button>
+                  </div>
+                ))}
+                {healthRecords.length === 0 && (
+                  <p>Henüz sağlık veya varroa kaydı eklenmemiş.</p>
+                )}
+              </div>
+            </>
+          )}
+
+          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health"].includes(active) && (
             <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
