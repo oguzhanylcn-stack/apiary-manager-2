@@ -1237,30 +1237,37 @@ async function deleteColonyEvent(id: string) {
   });
   setEditingColonyEvent(null);
   setShowColonyEventForm(true);
-}}>+ Olay Ekle</button>
+}}>
+  + Olay Ekle
+</button>
 
 {colonyEvents
   .filter((event) => event.colony_id === item.id)
   .map((event) => (
-    <div key={event.id} className="apiary-event">
-      <h4>{event.event_type}</h4>
-      <p>Tarih: {new Date(event.event_date).toLocaleString("tr-TR")}</p>
-      <p>İlişkili koloni: {colonies.find((c) => c.id === event.related_colony_id)?.colony_code || "-"}</p>
-      <p>Not: {event.notes || "-"}</p>
-      <button onClick={() => {
-        setColonyEventForm({
-          colony_id: event.colony_id,
-          related_colony_id: event.related_colony_id || "",
-          event_type: event.event_type,
-          event_date: new Date(event.event_date).toISOString().slice(0, 16),
-          notes: event.notes || "",
-        });
-        setEditingColonyEvent(event.id);
-        setShowColonyEventForm(true);
-      }}>Düzenle</button>
-      <button onClick={() => deleteColonyEvent(event.id)}>Sil</button>
-    </div>
-  ))}
+   <div key={event.id} className="apiary-event" style={{ marginTop: "12px", padding: "12px", border: "1px solid #ddd", borderRadius: "8px" }}>
+  <h4>{event.event_type}</h4>
+  <p>Tarih: {new Date(event.event_date).toLocaleString("tr-TR")}</p>
+  <p>İlişkili koloni: {colonies.find((c) => c.id === event.related_colony_id)?.colony_code || "-"}</p>
+  <p>Not: {event.notes || "-"}</p>
+
+  <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+    <button onClick={() => {
+      setColonyEventForm({
+        colony_id: event.colony_id,
+        related_colony_id: event.related_colony_id || "",
+        event_type: event.event_type,
+        event_date: new Date(event.event_date).toISOString().slice(0, 16),
+        notes: event.notes || "",
+      });
+      setEditingColonyEvent(event.id);
+      setShowColonyEventForm(true);
+    }}>Düzenle</button>
+
+    <button onClick={() => deleteColonyEvent(event.id)}>Sil</button>
+  </div>
+</div>
+))}
+
                     <button onClick={() => openEditColony(item)}>Düzenle</button><button onClick={() => deleteColony(item.id)}>Sil</button>
                   </div>
                 ))}
