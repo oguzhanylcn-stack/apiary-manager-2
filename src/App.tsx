@@ -94,6 +94,17 @@ type FeedingRecord = {
   notes: string | null;
 };
 
+type HarvestRecord = {
+  id: string;
+  apiary_id: string;
+  colony_id: string | null;
+  harvested_at: string;
+  honey_type: string;
+  amount_kg: number;
+  moisture_percent: number | null;
+  notes: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -196,6 +207,16 @@ const emptyFeedingRecord = {
   notes: "",
 };
 
+const emptyHarvestRecord = {
+  apiary_id: "",
+  colony_id: "",
+  harvested_at: new Date().toISOString().slice(0, 10),
+  honey_type: "süzme",
+  amount_kg: "",
+  moisture_percent: "",
+  notes: "",
+};
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -213,6 +234,7 @@ export default function App() {
   const [inspections, setInspections] = useState<Inspection[]>([]);
   const [healthRecords, setHealthRecords] = useState<HealthRecord[]>([]);
   const [feedingRecords, setFeedingRecords] = useState<FeedingRecord[]>([]);
+  const [harvestRecords, setHarvestRecords] = useState<HarvestRecord[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
@@ -222,6 +244,9 @@ export default function App() {
   const [inspectionForm, setInspectionForm] = useState(emptyInspection);
   const [healthForm, setHealthForm] = useState(emptyHealthRecord);
   const [feedingForm, setFeedingForm] = useState(emptyFeedingRecord);
+  const [harvestForm, setHarvestForm] = useState(emptyHarvestRecord);
+  const [editingHarvest, setEditingHarvest] = useState<string | null>(null);
+  const [showHarvestForm, setShowHarvestForm] = useState(false);
   const [editingFeeding, setEditingFeeding] = useState<string | null>(null);
   const [showFeedingForm, setShowFeedingForm] = useState(false);
 
@@ -265,6 +290,7 @@ export default function App() {
       setInspections([]);
       setHealthRecords([]);
       setFeedingRecords([]);
+      setHarvestRecords([]);
     }
   }, [session?.user.id]);
 
@@ -279,6 +305,7 @@ export default function App() {
       inspectionResult,
       healthResult,
       feedingResult,
+      harvestResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
@@ -287,6 +314,7 @@ export default function App() {
       supabase.from("inspections").select("*").order("inspected_at", { ascending: false }),
       supabase.from("health_records").select("*").order("applied_at", { ascending: false }),
       supabase.from("feeding_records").select("*").order("fed_at", { ascending: false }),
+      supabase.from("harvest_records").select("*").order("harvested_at", { ascending: false }),
     ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
@@ -308,6 +336,8 @@ export default function App() {
     else setHealthRecords((healthResult.data || []) as HealthRecord[]);
     if (feedingResult.error) console.error(feedingResult.error);
     else setFeedingRecords((feedingResult.data || []) as FeedingRecord[]);
+    if (harvestResult.error) console.error(harvestResult.error);
+    else setHarvestRecords((harvestResult.data || []) as HarvestRecord[]);
     
     setDataLoading(false);
   }
@@ -825,6 +855,56 @@ export default function App() {
     await refreshData();
     notify("Besleme kaydı silindi.");
   }
+
+  async function saveHarvest() {
+  if (!harvestForm.apiary_id || !harvestForm.harvested_at || !harvestForm.amount_kg) {
+    notify("Arılık, hasat tarihi ve miktar zorunludur.");
+    return;
+  }
+
+  const payload = {
+    apiary_id: harvestForm.apiary_id,
+    colony_id: harvestForm.colony_id || null,
+    harvested_at: harvestForm.harvested_at,
+    honey_type: harvestForm.honey_type,
+    amount_kg: Number(harvestForm.amount_kg),
+    moisture_percent: harvestForm.moisture_percent
+      ? Number(harvestForm.moisture_percent)
+      : null,
+    notes: harvestForm.notes || null,
+    user_id: session?.user.id,
+  };
+
+  const result = editingHarvest
+    ? await supabase.from("harvest_records").update(payload).eq("id", editingHarvest)
+    : await supabase.from("harvest_records").insert(payload);
+
+  if (result.error) {
+    notify("Hasat kaydı kaydedilemedi: " + result.error.message);
+    return;
+  }
+
+  setShowHarvestForm(false);
+  setHarvestForm(emptyHarvestRecord);
+  setEditingHarvest(null);
+  await refreshData();
+  notify("Hasat kaydı kaydedildi.");
+}
+
+async function deleteHarvest(id: string) {
+  if (!window.confirm("Bu hasat kaydını silmek istediğinize emin misiniz?")) return;
+
+  const result = await supabase.from("harvest_records").delete().eq("id", id);
+
+  if (result.error) {
+    notify("Hasat kaydı silinemedi: " + result.error.message);
+    return;
+  }
+
+  await refreshData();
+  notify("Hasat kaydı silindi.");
+}
+  
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
 
   if (loading) {
@@ -1504,7 +1584,152 @@ export default function App() {
             </>
           )}
 
-          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding"].includes(active) && (
+          {active === "harvest" && (
+            <>
+              <div className="module-heading">
+                <div>
+                  <h2>Bal Hasadı</h2>
+                  <p>Hasat miktarlarını, bal türlerini ve nem oranlarını takip edin.</p>
+                </div>
+                <button
+                  className="apiary-primary-button"
+                  onClick={() => {
+                    setHarvestForm({
+                      ...emptyHarvestRecord,
+                      harvested_at: new Date().toISOString().slice(0, 10),
+                    });
+                    setEditingHarvest(null);
+                    setShowHarvestForm(true);
+                  }}
+                >
+                  + Yeni Hasat Kaydı
+                </button>
+              </div>
+
+              {showHarvestForm && (
+                <div className="apiary-form">
+                  <h3>{editingHarvest ? "Hasat Kaydını Düzenle" : "Yeni Hasat Kaydı"}</h3>
+
+                  <label>Arılık *</label>
+                  <select
+                    value={harvestForm.apiary_id}
+                    onChange={(e) =>
+                      setHarvestForm({
+                        ...harvestForm,
+                        apiary_id: e.target.value,
+                        colony_id: "",
+                      })
+                    }
+                  >
+                    <option value="">Arılık seçin</option>
+                    {apiaries.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
+
+                  <label>Koloni (isteğe bağlı)</label>
+                  <select
+                    value={harvestForm.colony_id}
+                    onChange={(e) => setHarvestForm({ ...harvestForm, colony_id: e.target.value })}
+                  >
+                    <option value="">Koloni seçin</option>
+                    {colonies
+                      .filter((item) => item.apiary_id === harvestForm.apiary_id)
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.colony_code}
+                        </option>
+                      ))}
+                  </select>
+
+                  <label>Hasat Tarihi *</label>
+                  <input
+                    type="date"
+                    value={harvestForm.harvested_at}
+                    onChange={(e) => setHarvestForm({ ...harvestForm, harvested_at: e.target.value })}
+                  />
+
+                  <label>Bal Türü</label>
+                  <select
+                    value={harvestForm.honey_type}
+                    onChange={(e) => setHarvestForm({ ...harvestForm, honey_type: e.target.value })}
+                  >
+                    <option value="süzme">Süzme Bal</option>
+                    <option value="petek">Petek Bal</option>
+                    <option value="karakovan">Karakovan Balı</option>
+                    <option value="diğer">Diğer</option>
+                  </select>
+
+                  <label>Miktar (kg) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={harvestForm.amount_kg}
+                    onChange={(e) => setHarvestForm({ ...harvestForm, amount_kg: e.target.value })}
+                  />
+
+                  <label>Nem Oranı (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    value={harvestForm.moisture_percent}
+                    onChange={(e) => setHarvestForm({ ...harvestForm, moisture_percent: e.target.value })}
+                  />
+
+                  <label>Notlar</label>
+                  <textarea
+                    value={harvestForm.notes}
+                    onChange={(e) => setHarvestForm({ ...harvestForm, notes: e.target.value })}
+                  />
+
+                  <button onClick={saveHarvest}>Kaydet</button>
+                  <button onClick={() => {
+                    setShowHarvestForm(false);
+                    setHarvestForm(emptyHarvestRecord);
+                    setEditingHarvest(null);
+                  }}>İptal</button>
+                </div>
+              )}
+
+              <div className="apiary-card-list">
+                {harvestRecords.map((item) => (
+                  <div className="apiary-card" key={item.id}>
+                    <h3>{item.amount_kg} kg - {item.honey_type}</h3>
+                    <p>Arılık: {apiaries.find((a) => a.id === item.apiary_id)?.name || "-"}</p>
+                    <p>Koloni: {colonies.find((c) => c.id === item.colony_id)?.colony_code || "-"}</p>
+                    <p>Hasat tarihi: {item.harvested_at}</p>
+                    <p>Nem oranı: {item.moisture_percent ?? "-"}%</p>
+                    <p>Notlar: {item.notes || "-"}</p>
+
+                    <button onClick={() => {
+                      setHarvestForm({
+                        apiary_id: item.apiary_id,
+                        colony_id: item.colony_id || "",
+                        harvested_at: item.harvested_at,
+                        honey_type: item.honey_type,
+                        amount_kg: item.amount_kg.toString(),
+                        moisture_percent: item.moisture_percent?.toString() || "",
+                        notes: item.notes || "",
+                      });
+                      setEditingHarvest(item.id);
+                      setShowHarvestForm(true);
+                    }}>Düzenle</button>
+
+                    <button onClick={() => deleteHarvest(item.id)}>Sil</button>
+                  </div>
+                ))}
+
+                {harvestRecords.length === 0 && (
+                  <p>Henüz bal hasadı kaydı eklenmemiş.</p>
+                )}
+              </div>
+            </>
+          )}
+
+          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest"].includes(active) && (
             <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
