@@ -105,6 +105,16 @@ type HarvestRecord = {
   notes: string | null;
 };
 
+type ColonyEvent = {
+  id: string;
+  colony_id: string;
+  related_colony_id: string | null;
+  event_type: string;
+  event_date: string;
+  details: any;
+  notes: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -217,6 +227,14 @@ const emptyHarvestRecord = {
   notes: "",
 };
 
+const emptyColonyEvent = {
+  colony_id: "",
+  related_colony_id: "",
+  event_type: "oğul verme",
+  event_date: new Date().toISOString().slice(0, 16),
+  notes: "",
+};
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -235,6 +253,7 @@ export default function App() {
   const [healthRecords, setHealthRecords] = useState<HealthRecord[]>([]);
   const [feedingRecords, setFeedingRecords] = useState<FeedingRecord[]>([]);
   const [harvestRecords, setHarvestRecords] = useState<HarvestRecord[]>([]);
+  const [colonyEvents, setColonyEvents] = useState<ColonyEvent[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
@@ -245,6 +264,9 @@ export default function App() {
   const [healthForm, setHealthForm] = useState(emptyHealthRecord);
   const [feedingForm, setFeedingForm] = useState(emptyFeedingRecord);
   const [harvestForm, setHarvestForm] = useState(emptyHarvestRecord);
+  const [colonyEventForm, setColonyEventForm] = useState(emptyColonyEvent);
+  const [editingColonyEvent, setEditingColonyEvent] = useState<string | null>(null);
+  const [showColonyEventForm, setShowColonyEventForm] = useState(false);
   const [editingHarvest, setEditingHarvest] = useState<string | null>(null);
   const [showHarvestForm, setShowHarvestForm] = useState(false);
   const [editingFeeding, setEditingFeeding] = useState<string | null>(null);
@@ -291,6 +313,7 @@ export default function App() {
       setHealthRecords([]);
       setFeedingRecords([]);
       setHarvestRecords([]);
+      setColonyEvents([]);
     }
   }, [session?.user.id]);
 
@@ -306,6 +329,7 @@ export default function App() {
       healthResult,
       feedingResult,
       harvestResult,
+      colonyEventResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
@@ -315,6 +339,7 @@ export default function App() {
       supabase.from("health_records").select("*").order("applied_at", { ascending: false }),
       supabase.from("feeding_records").select("*").order("fed_at", { ascending: false }),
       supabase.from("harvest_records").select("*").order("harvested_at", { ascending: false }),
+      supabase.from("colony_events").select("*").order("event_date", { ascending: false }),
     ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
@@ -338,6 +363,8 @@ export default function App() {
     else setFeedingRecords((feedingResult.data || []) as FeedingRecord[]);
     if (harvestResult.error) console.error(harvestResult.error);
     else setHarvestRecords((harvestResult.data || []) as HarvestRecord[]);
+    if (colonyEventResult.error) console.error(colonyEventResult.error);
+    else setColonyEvents((colonyEventResult.data || []) as ColonyEvent[]);
     
     setDataLoading(false);
   }
@@ -904,7 +931,51 @@ async function deleteHarvest(id: string) {
   await refreshData();
   notify("Hasat kaydı silindi.");
 }
-  
+  async function saveColonyEvent() {
+  if (!colonyEventForm.colony_id || !colonyEventForm.event_type || !colonyEventForm.event_date) {
+    notify("Koloni, olay türü ve tarih zorunludur.");
+    return;
+  }
+
+  const payload = {
+    colony_id: colonyEventForm.colony_id,
+    related_colony_id: colonyEventForm.related_colony_id || null,
+    event_type: colonyEventForm.event_type,
+    event_date: new Date(colonyEventForm.event_date).toISOString(),
+    details: {},
+    notes: colonyEventForm.notes || null,
+    user_id: session?.user.id,
+  };
+
+  const result = editingColonyEvent
+    ? await supabase.from("colony_events").update(payload).eq("id", editingColonyEvent)
+    : await supabase.from("colony_events").insert(payload);
+
+  if (result.error) {
+    notify("Koloni olayı kaydedilemedi: " + result.error.message);
+    return;
+  }
+
+  setShowColonyEventForm(false);
+  setColonyEventForm(emptyColonyEvent);
+  setEditingColonyEvent(null);
+  await refreshData();
+  notify("Koloni olayı kaydedildi.");
+}
+
+async function deleteColonyEvent(id: string) {
+  if (!window.confirm("Bu koloni olayını silmek istediğinize emin misiniz?")) return;
+
+  const result = await supabase.from("colony_events").delete().eq("id", id);
+
+  if (result.error) {
+    notify("Koloni olayı silinemedi: " + result.error.message);
+    return;
+  }
+
+  await refreshData();
+  notify("Koloni olayı silindi.");
+}
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
 
   if (loading) {
@@ -1108,6 +1179,49 @@ async function deleteHarvest(id: string) {
                   <button className="back-button" onClick={() => setShowColonyForm(false)}>Vazgeç</button>
                 </div>
               )}
+
+              {showColonyEventForm && (
+                <div className="apiary-form">
+                  <h3>{editingColonyEvent ? "Koloni Olayını Düzenle" : "Yeni Koloni Olayı"}</h3>
+
+                  <label>Koloni</label>
+                  <select value={colonyEventForm.colony_id} onChange={(e) => setColonyEventForm({ ...colonyEventForm, colony_id: e.target.value })}>
+                    <option value="">Koloni seçin</option>
+                    {colonies.map((c) => <option key={c.id} value={c.id}>{c.colony_code}</option>)}
+                  </select>
+
+                  <label>Olay Türü</label>
+                  <select value={colonyEventForm.event_type} onChange={(e) => setColonyEventForm({ ...colonyEventForm, event_type: e.target.value })}>
+                    <option value="oğul verme">Oğul verme</option>
+                    <option value="bölme">Bölme</option>
+                    <option value="birleştirme">Birleştirme</option>
+                    <option value="ana arı değişimi">Ana arı değişimi</option>
+                    <option value="ana arı kabulü">Ana arı kabulü</option>
+                    <option value="koloni kaybı">Koloni kaybı</option>
+                    <option value="nakil">Nakil</option>
+                    <option value="diğer">Diğer</option>
+                  </select>
+
+                  <label>İlişkili Koloni (isteğe bağlı)</label>
+                  <select value={colonyEventForm.related_colony_id} onChange={(e) => setColonyEventForm({ ...colonyEventForm, related_colony_id: e.target.value })}>
+                    <option value="">Yok</option>
+                    {colonies.filter((c) => c.id !== colonyEventForm.colony_id).map((c) => <option key={c.id} value={c.id}>{c.colony_code}</option>)}
+                  </select>
+
+                  <label>Olay Tarihi</label>
+                  <input type="datetime-local" value={colonyEventForm.event_date} onChange={(e) => setColonyEventForm({ ...colonyEventForm, event_date: e.target.value })} />
+
+                  <label>Notlar</label>
+                  <textarea value={colonyEventForm.notes} onChange={(e) => setColonyEventForm({ ...colonyEventForm, notes: e.target.value })} />
+
+                  <button className="apiary-primary-button" onClick={saveColonyEvent}>Kaydet</button>
+                  <button className="back-button" onClick={() => {
+                    setShowColonyEventForm(false);
+                    setEditingColonyEvent(null);
+                    setColonyEventForm(emptyColonyEvent);
+                  }}>Vazgeç</button>
+                </div>
+              )}
               <div className="apiary-grid">
                 {colonies.map((item) => (
                   <div className="apiary-card" key={item.id}>
@@ -1116,6 +1230,37 @@ async function deleteHarvest(id: string) {
                     <p>Kovan: {hives.find((h) => h.id === item.hive_id)?.hive_number || "Atanmamış"}</p>
                     <p>Durum: {item.status}</p><p>Güç: {item.strength ?? "-"} / 5</p>
                     <p>Arılı çerçeve: {item.bee_frames ?? 0}</p><p>Yavrulu çerçeve: {item.brood_frames ?? 0}</p><p>Köken: {item.origin || "-"}</p>
+                    <button onClick={() => {
+  setColonyEventForm({
+    ...emptyColonyEvent,
+    colony_id: item.id,
+  });
+  setEditingColonyEvent(null);
+  setShowColonyEventForm(true);
+}}>+ Olay Ekle</button>
+
+{colonyEvents
+  .filter((event) => event.colony_id === item.id)
+  .map((event) => (
+    <div key={event.id} className="apiary-event">
+      <h4>{event.event_type}</h4>
+      <p>Tarih: {new Date(event.event_date).toLocaleString("tr-TR")}</p>
+      <p>İlişkili koloni: {colonies.find((c) => c.id === event.related_colony_id)?.colony_code || "-"}</p>
+      <p>Not: {event.notes || "-"}</p>
+      <button onClick={() => {
+        setColonyEventForm({
+          colony_id: event.colony_id,
+          related_colony_id: event.related_colony_id || "",
+          event_type: event.event_type,
+          event_date: new Date(event.event_date).toISOString().slice(0, 16),
+          notes: event.notes || "",
+        });
+        setEditingColonyEvent(event.id);
+        setShowColonyEventForm(true);
+      }}>Düzenle</button>
+      <button onClick={() => deleteColonyEvent(event.id)}>Sil</button>
+    </div>
+  ))}
                     <button onClick={() => openEditColony(item)}>Düzenle</button><button onClick={() => deleteColony(item.id)}>Sil</button>
                   </div>
                 ))}
