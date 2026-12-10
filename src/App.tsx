@@ -128,6 +128,19 @@ type InventoryItem = {
   notes: string | null;
 };
 
+type FinanceRecord = {
+  id: string;
+  record_type: string;
+  category: string;
+  amount: number;
+  recorded_at: string;
+  apiary_id: string | null;
+  colony_id: string | null;
+  description: string | null;
+  counterparty: string | null;
+  payment_method: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -252,6 +265,18 @@ const emptyInventoryItem = {
   notes: "",
 };
 
+const emptyFinanceRecord = {
+  record_type: "expense",
+  category: "Diğer",
+  amount: "",
+  recorded_at: new Date().toISOString().slice(0, 10),
+  apiary_id: "",
+  colony_id: "",
+  description: "",
+  counterparty: "",
+  payment_method: "",
+};
+
 const emptyColonyEvent = {
   colony_id: "",
   related_colony_id: "",
@@ -280,6 +305,7 @@ export default function App() {
   const [harvestRecords, setHarvestRecords] = useState<HarvestRecord[]>([]);
   const [colonyEvents, setColonyEvents] = useState<ColonyEvent[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [financeRecords, setFinanceRecords] = useState<FinanceRecord[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
@@ -298,6 +324,9 @@ export default function App() {
   const [inventoryForm, setInventoryForm] = useState(emptyInventoryItem);
   const [editingInventory, setEditingInventory] = useState<string | null>(null);
   const [showInventoryForm, setShowInventoryForm] = useState(false);
+  const [financeForm, setFinanceForm] = useState(emptyFinanceRecord);
+  const [editingFinance, setEditingFinance] = useState<string | null>(null);
+  const [showFinanceForm, setShowFinanceForm] = useState(false);
   const [editingFeeding, setEditingFeeding] = useState<string | null>(null);
   const [showFeedingForm, setShowFeedingForm] = useState(false);
 
@@ -343,6 +372,7 @@ export default function App() {
       setFeedingRecords([]);
       setHarvestRecords([]);
       setInventoryItems([]);
+      setFinanceRecords([]);
       setColonyEvents([]);
     }
   }, [session?.user.id]);
@@ -361,6 +391,7 @@ export default function App() {
       harvestResult,
       colonyEventResult,
       inventoryResult,
+      financeResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
@@ -372,6 +403,7 @@ export default function App() {
       supabase.from("harvest_records").select("*").order("harvested_at", { ascending: false }),
       supabase.from("colony_events").select("*").order("event_date", { ascending: false }),
       supabase.from("inventory_items").select("*").order("name"),
+      supabase.from("finance_records").select("*").order("recorded_at", { ascending: false }),
     ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
@@ -399,6 +431,8 @@ export default function App() {
     else setColonyEvents((colonyEventResult.data || []) as ColonyEvent[]);
     if (inventoryResult.error) console.error(inventoryResult.error);
     else setInventoryItems((inventoryResult.data || []) as InventoryItem[]);
+    if (financeResult.error) console.error(financeResult.error);
+    else setFinanceRecords((financeResult.data || []) as FinanceRecord[]);
     
     setDataLoading(false);
   }
@@ -1081,6 +1115,78 @@ function openEditInventoryItem(item: InventoryItem) {
 
   setEditingInventory(item.id);
   setShowInventoryForm(true);
+}
+
+  async function saveFinanceRecord() {
+  if (!financeForm.amount || Number(financeForm.amount) <= 0) {
+    notify("Geçerli bir tutar giriniz.");
+    return;
+  }
+
+  const payload = {
+    record_type: financeForm.record_type,
+    category: financeForm.category,
+    amount: Number(financeForm.amount),
+    recorded_at: financeForm.recorded_at,
+    apiary_id: financeForm.apiary_id || null,
+    colony_id: financeForm.colony_id || null,
+    description: financeForm.description || null,
+    counterparty: financeForm.counterparty || null,
+    payment_method: financeForm.payment_method || null,
+    user_id: session?.user.id,
+  };
+
+  const result = editingFinance
+    ? await supabase.from("finance_records").update(payload).eq("id", editingFinance)
+    : await supabase.from("finance_records").insert(payload);
+
+  if (result.error) {
+    notify("Finans kaydı kaydedilemedi: " + result.error.message);
+    return;
+  }
+
+  setShowFinanceForm(false);
+  setFinanceForm(emptyFinanceRecord);
+  setEditingFinance(null);
+  await refreshData();
+  notify("Finans kaydı kaydedildi.");
+}
+
+async function deleteFinanceRecord(id: string) {
+  if (!window.confirm("Bu finans kaydını silmek istediğinize emin misiniz?")) return;
+
+  const result = await supabase.from("finance_records").delete().eq("id", id);
+
+  if (result.error) {
+    notify("Finans kaydı silinemedi: " + result.error.message);
+    return;
+  }
+
+  await refreshData();
+  notify("Finans kaydı silindi.");
+}
+
+function openNewFinanceRecord() {
+  setFinanceForm(emptyFinanceRecord);
+  setEditingFinance(null);
+  setShowFinanceForm(true);
+}
+
+function openEditFinanceRecord(item: FinanceRecord) {
+  setFinanceForm({
+    record_type: item.record_type,
+    category: item.category,
+    amount: String(item.amount),
+    recorded_at: item.recorded_at,
+    apiary_id: item.apiary_id || "",
+    colony_id: item.colony_id || "",
+    description: item.description || "",
+    counterparty: item.counterparty || "",
+    payment_method: item.payment_method || "",
+  });
+
+  setEditingFinance(item.id);
+  setShowFinanceForm(true);
 }
   
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
@@ -2101,9 +2207,129 @@ function openEditInventoryItem(item: InventoryItem) {
     </div>
   </>
 )}
+          {active === "finance" && (
+  <>
+    <div className="module-heading">
+      <div>
+        <h2>Finans</h2>
+        <p>Arıcılık gelirlerini, giderlerini ve kârlılığı takip edin.</p>
+      </div>
+      <button className="apiary-primary-button" onClick={openNewFinanceRecord}>
+        + Finans Kaydı Ekle
+      </button>
+    </div>
 
-         {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory"].includes(active) && (
-            <div className="module-placeholder">
+    <div className="apiary-grid">
+      <div className="apiary-card">
+        <h3>Toplam Gelir</h3>
+        <h2>{financeRecords.filter((r) => r.record_type === "income").reduce((sum, r) => sum + Number(r.amount), 0).toLocaleString("tr-TR")} TL</h2>
+      </div>
+      <div className="apiary-card">
+        <h3>Toplam Gider</h3>
+        <h2>{financeRecords.filter((r) => r.record_type === "expense").reduce((sum, r) => sum + Number(r.amount), 0).toLocaleString("tr-TR")} TL</h2>
+      </div>
+      <div className="apiary-card">
+        <h3>Net Bakiye</h3>
+        <h2>{(
+          financeRecords.filter((r) => r.record_type === "income").reduce((sum, r) => sum + Number(r.amount), 0) -
+          financeRecords.filter((r) => r.record_type === "expense").reduce((sum, r) => sum + Number(r.amount), 0)
+        ).toLocaleString("tr-TR")} TL</h2>
+      </div>
+    </div>
+
+    {showFinanceForm && (
+      <div className="apiary-form">
+        <h3>{editingFinance ? "Finans Kaydını Düzenle" : "Yeni Finans Kaydı"}</h3>
+
+        <label>Kayıt Türü</label>
+        <select value={financeForm.record_type}
+          onChange={(e) => setFinanceForm({ ...financeForm, record_type: e.target.value })}>
+          <option value="income">Gelir</option>
+          <option value="expense">Gider</option>
+        </select>
+
+        <label>Kategori</label>
+        <select value={financeForm.category}
+          onChange={(e) => setFinanceForm({ ...financeForm, category: e.target.value })}>
+          <option>Bal Satışı</option>
+          <option>Arı ve Koloni Satışı</option>
+          <option>Arıcılık Malzemesi</option>
+          <option>Şeker ve Besleme</option>
+          <option>İlaç ve Varroa Mücadelesi</option>
+          <option>Kovan ve Ekipman</option>
+          <option>Ulaşım</option>
+          <option>Diğer</option>
+        </select>
+
+        <label>Tutar (TL)</label>
+        <input type="number" min="0" step="0.01" value={financeForm.amount}
+          onChange={(e) => setFinanceForm({ ...financeForm, amount: e.target.value })} />
+
+        <label>Tarih</label>
+        <input type="date" value={financeForm.recorded_at}
+          onChange={(e) => setFinanceForm({ ...financeForm, recorded_at: e.target.value })} />
+
+        <label>Arılık</label>
+        <select value={financeForm.apiary_id}
+          onChange={(e) => setFinanceForm({ ...financeForm, apiary_id: e.target.value })}>
+          <option value="">Arılık seçilmedi</option>
+          {apiaries.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+
+        <label>Koloni</label>
+        <select value={financeForm.colony_id}
+          onChange={(e) => setFinanceForm({ ...financeForm, colony_id: e.target.value })}>
+          <option value="">Koloni seçilmedi</option>
+          {colonies.map((c) => <option key={c.id} value={c.id}>{c.colony_code}</option>)}
+        </select>
+
+        <label>İşlem yapılan kişi / Firma</label>
+        <input value={financeForm.counterparty}
+          onChange={(e) => setFinanceForm({ ...financeForm, counterparty: e.target.value })} />
+
+        <label>Ödeme yöntemi</label>
+        <input value={financeForm.payment_method}
+          onChange={(e) => setFinanceForm({ ...financeForm, payment_method: e.target.value })}
+          placeholder="Nakit, havale, kart..." />
+
+        <label>Açıklama</label>
+        <textarea value={financeForm.description}
+          onChange={(e) => setFinanceForm({ ...financeForm, description: e.target.value })} />
+
+        <button className="apiary-primary-button" onClick={saveFinanceRecord}>Kaydet</button>
+        <button className="back-button" onClick={() => {
+          setShowFinanceForm(false);
+          setEditingFinance(null);
+          setFinanceForm(emptyFinanceRecord);
+        }}>Vazgeç</button>
+      </div>
+    )}
+
+    <div className="apiary-grid">
+      {financeRecords.map((item) => (
+        <div className="apiary-card" key={item.id}>
+          <h3>{item.record_type === "income" ? "Gelir" : "Gider"} – {item.category}</h3>
+          <h2>{Number(item.amount).toLocaleString("tr-TR")} TL</h2>
+          <p>Tarih: {item.recorded_at}</p>
+          <p>Arılık: {apiaries.find((a) => a.id === item.apiary_id)?.name || "-"}</p>
+          <p>Koloni: {colonies.find((c) => c.id === item.colony_id)?.colony_code || "-"}</p>
+          <p>İşlem yapılan kişi / Firma: {item.counterparty || "-"}</p>
+          <p>Ödeme yöntemi: {item.payment_method || "-"}</p>
+          <p>Açıklama: {item.description || "-"}</p>
+          <button onClick={() => openEditFinanceRecord(item)}>Düzenle</button>
+          <button onClick={() => deleteFinanceRecord(item.id)}>Sil</button>
+        </div>
+      ))}
+
+      {financeRecords.length === 0 && (
+        <p>Henüz finans kaydı eklenmemiş.</p>
+      )}
+    </div>
+  </>
+)}
+
+         {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance"].includes(active) && (
+    <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
             </div>
