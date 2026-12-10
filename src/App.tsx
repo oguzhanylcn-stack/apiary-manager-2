@@ -141,6 +141,42 @@ type FinanceRecord = {
   payment_method: string | null;
 };
 
+type Customer = {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  province: string | null;
+  district: string | null;
+  semt: string | null;
+  neighborhood: string | null;
+  address: string | null;
+  notes: string | null;
+};
+
+type Order = {
+  id: string;
+  customer_id: string;
+  order_type: string;
+  order_date: string;
+  delivery_date: string | null;
+  status: string;
+  payment_status: string;
+  delivery_status: string;
+  total_amount: number;
+  notes: string | null;
+};
+
+type OrderItem = {
+  id: string;
+  order_id: string;
+  product_name: string;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  subtotal: number;
+  notes: string | null;
+};
+
 const menu = [
   { id: "dashboard", label: "Genel Bakış" },
   { id: "apiaries", label: "Arılıklar" },
@@ -153,6 +189,7 @@ const menu = [
   { id: "harvest", label: "Bal Hasadı" },
   { id: "inventory", label: "Envanter" },
   { id: "finance", label: "Finans" },
+  { id: "orders", label: "Siparişler" },
   { id: "reports", label: "Raporlar" },
 ];
 
@@ -277,6 +314,17 @@ const emptyFinanceRecord = {
   payment_method: "",
 };
 
+const emptyCustomerForm = {
+  full_name: "",
+  phone: "",
+  province: "",
+  district: "",
+  semt: "",
+  neighborhood: "",
+  address: "",
+  notes: "",
+};
+
 const emptyColonyEvent = {
   colony_id: "",
   related_colony_id: "",
@@ -306,6 +354,9 @@ export default function App() {
   const [colonyEvents, setColonyEvents] = useState<ColonyEvent[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [financeRecords, setFinanceRecords] = useState<FinanceRecord[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
@@ -327,6 +378,41 @@ export default function App() {
   const [financeForm, setFinanceForm] = useState(emptyFinanceRecord);
   const [editingFinance, setEditingFinance] = useState<string | null>(null);
   const [showFinanceForm, setShowFinanceForm] = useState(false);
+  const [customerForm, setCustomerForm] = useState(emptyCustomerForm);
+  const [editingCustomer, setEditingCustomer] = useState<string | null>(null);
+  const [showCustomerForm, setShowCustomerForm] = useState(false);
+  const emptyOrderForm = {
+  customer_id: "",
+  order_type: "sale",
+  order_date: new Date().toISOString().slice(0, 10),
+  delivery_date: "",
+  status: "Beklemede",
+  payment_status: "Ödenmedi",
+  delivery_status: "Bekliyor",
+  notes: "",
+};
+
+  const [orderForm, setOrderForm] = useState(emptyOrderForm);
+  const [editingOrder, setEditingOrder] = useState<string | null>(null);
+  const [showOrderForm, setShowOrderForm] = useState(false);
+
+  const [orderItemDrafts, setOrderItemDrafts] = useState<
+  {
+    product_name: string;
+    quantity: number;
+    unit: string;
+    unit_price: number;
+    notes: string;
+  }[]
+>([]);
+
+const [orderItemForm, setOrderItemForm] = useState({
+  product_name: "",
+  quantity: "1",
+  unit: "kg",
+  unit_price: "",
+  notes: "",
+});
   const [editingFeeding, setEditingFeeding] = useState<string | null>(null);
   const [showFeedingForm, setShowFeedingForm] = useState(false);
 
@@ -373,6 +459,9 @@ export default function App() {
       setHarvestRecords([]);
       setInventoryItems([]);
       setFinanceRecords([]);
+      setCustomers([]);
+      setOrders([]);
+      setOrderItems([]);
       setColonyEvents([]);
     }
   }, [session?.user.id]);
@@ -392,6 +481,9 @@ export default function App() {
       colonyEventResult,
       inventoryResult,
       financeResult,
+      customerResult,
+      orderResult,
+      orderItemResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
@@ -404,6 +496,9 @@ export default function App() {
       supabase.from("colony_events").select("*").order("event_date", { ascending: false }),
       supabase.from("inventory_items").select("*").order("name"),
       supabase.from("finance_records").select("*").order("recorded_at", { ascending: false }),
+      supabase.from("customers").select("*").order("full_name"),
+      supabase.from("orders").select("*").order("order_date", { ascending: false }),
+      supabase.from("order_items").select("*").order("created_at", { ascending: false }),
     ]);
 
     if (apiaryResult.error) setNotice(apiaryResult.error.message);
@@ -423,16 +518,30 @@ export default function App() {
 
     if (healthResult.error) setNotice(healthResult.error.message);
     else setHealthRecords((healthResult.data || []) as HealthRecord[]);
+    
     if (feedingResult.error) console.error(feedingResult.error);
     else setFeedingRecords((feedingResult.data || []) as FeedingRecord[]);
+    
     if (harvestResult.error) console.error(harvestResult.error);
     else setHarvestRecords((harvestResult.data || []) as HarvestRecord[]);
+    
     if (colonyEventResult.error) console.error(colonyEventResult.error);
     else setColonyEvents((colonyEventResult.data || []) as ColonyEvent[]);
+    
     if (inventoryResult.error) console.error(inventoryResult.error);
     else setInventoryItems((inventoryResult.data || []) as InventoryItem[]);
+    
     if (financeResult.error) console.error(financeResult.error);
     else setFinanceRecords((financeResult.data || []) as FinanceRecord[]);
+    
+    if (customerResult.error) console.error(customerResult.error);
+    else setCustomers((customerResult.data || []) as Customer[]);
+
+    if (orderResult.error) console.error(orderResult.error);
+    else setOrders((orderResult.data || []) as Order[]);
+
+    if (orderItemResult.error) console.error(orderItemResult.error);
+    else setOrderItems((orderItemResult.data || []) as OrderItem[]);
     
     setDataLoading(false);
   }
@@ -1187,6 +1296,239 @@ function openEditFinanceRecord(item: FinanceRecord) {
 
   setEditingFinance(item.id);
   setShowFinanceForm(true);
+}
+
+  async function saveCustomer() {
+  if (!customerForm.full_name.trim()) {
+    notify("Müşteri adı zorunludur.");
+    return;
+  }
+
+  const payload = {
+    ...customerForm,
+    full_name: customerForm.full_name.trim(),
+    user_id: session?.user.id,
+  };
+
+  const result = editingCustomer
+    ? await supabase.from("customers").update(payload).eq("id", editingCustomer)
+    : await supabase.from("customers").insert(payload);
+
+  if (result.error) {
+    notify("Müşteri kaydedilemedi: " + result.error.message);
+    return;
+  }
+
+  setShowCustomerForm(false);
+  setCustomerForm(emptyCustomerForm);
+  setEditingCustomer(null);
+  await refreshData();
+  notify("Müşteri kaydedildi.");
+}
+
+async function deleteCustomer(id: string) {
+  if (!window.confirm("Bu müşteriyi silmek istediğinize emin misiniz?")) return;
+
+  const result = await supabase.from("customers").delete().eq("id", id);
+
+  if (result.error) {
+    notify("Müşteri silinemedi: " + result.error.message);
+    return;
+  }
+
+  await refreshData();
+  notify("Müşteri silindi.");
+}
+
+function openNewCustomer() {
+  setCustomerForm(emptyCustomerForm);
+  setEditingCustomer(null);
+  setShowCustomerForm(true);
+}
+
+function openEditCustomer(item: Customer) {
+  setCustomerForm({
+    full_name: item.full_name,
+    phone: item.phone || "",
+    province: item.province || "",
+    district: item.district || "",
+    semt: item.semt || "",
+    neighborhood: item.neighborhood || "",
+    address: item.address || "",
+    notes: item.notes || "",
+  });
+
+  setEditingCustomer(item.id);
+  setShowCustomerForm(true);
+}
+
+  function addOrderItem() {
+  if (!orderItemForm.product_name.trim()) {
+    notify("Ürün adı zorunludur.");
+    return;
+  }
+
+  const quantity = Number(orderItemForm.quantity);
+  const unitPrice = Number(orderItemForm.unit_price);
+
+  if (quantity <= 0 || unitPrice < 0 || !Number.isFinite(quantity) || !Number.isFinite(unitPrice)) {
+    notify("Miktar ve birim fiyatı kontrol edin.");
+    return;
+  }
+
+  setOrderItemDrafts((prev) => [
+    ...prev,
+    {
+      product_name: orderItemForm.product_name.trim(),
+      quantity,
+      unit: orderItemForm.unit,
+      unit_price: unitPrice,
+      notes: orderItemForm.notes.trim(),
+    },
+  ]);
+
+  setOrderItemForm({
+    product_name: "",
+    quantity: "1",
+    unit: "kg",
+    unit_price: "",
+    notes: "",
+  });
+}
+
+function removeOrderItem(index: number) {
+  setOrderItemDrafts((prev) => prev.filter((_, i) => i !== index));
+}
+  async function saveOrder() {
+  if (!orderForm.customer_id) {
+    notify("Lütfen müşteri seçin.");
+    return;
+  }
+
+  if (orderItemDrafts.length === 0) {
+    notify("Siparişe en az bir ürün ekleyin.");
+    return;
+  }
+
+  const totalAmount = orderItemDrafts.reduce(
+    (sum, item) => sum + item.quantity * item.unit_price,
+    0
+  );
+
+  const payload = {
+    ...orderForm,
+    delivery_date: orderForm.delivery_date || null,
+    total_amount: totalAmount,
+    user_id: session?.user.id,
+  };
+
+  let orderId = editingOrder;
+
+  if (editingOrder) {
+    const result = await supabase
+      .from("orders")
+      .update(payload)
+      .eq("id", editingOrder);
+
+    if (result.error) {
+      notify("Sipariş güncellenemedi: " + result.error.message);
+      return;
+    }
+
+    const deleteResult = await supabase
+      .from("order_items")
+      .delete()
+      .eq("order_id", editingOrder);
+
+    if (deleteResult.error) {
+      notify("Eski ürünler güncellenemedi: " + deleteResult.error.message);
+      return;
+    }
+  } else {
+    const result = await supabase
+      .from("orders")
+      .insert(payload)
+      .select("id")
+      .single();
+
+    if (result.error || !result.data) {
+      notify("Sipariş kaydedilemedi: " + (result.error?.message || "Bilinmeyen hata"));
+      return;
+    }
+
+    orderId = result.data.id;
+  }
+
+  const itemsPayload = orderItemDrafts.map((item) => ({
+    ...item,
+    order_id: orderId,
+    user_id: session?.user.id,
+    subtotal: item.quantity * item.unit_price,
+  }));
+
+  const itemResult = await supabase
+    .from("order_items")
+    .insert(itemsPayload);
+
+  if (itemResult.error) {
+    notify("Sipariş ürünleri kaydedilemedi: " + itemResult.error.message);
+    return;
+  }
+
+  setShowOrderForm(false);
+  setEditingOrder(null);
+  setOrderForm(emptyOrderForm);
+  setOrderItemDrafts([]);
+  await refreshData();
+  notify("Sipariş kaydedildi.");
+}
+
+  function openNewOrder() {
+  setOrderForm(emptyOrderForm);
+  setOrderItemDrafts([]);
+  setOrderItemForm({
+    product_name: "",
+    quantity: "1",
+    unit: "kg",
+    unit_price: "",
+    notes: "",
+  });
+  setEditingOrder(null);
+  setShowOrderForm(true);
+}
+
+function openEditOrder(item: Order) {
+  setOrderForm({
+    customer_id: item.customer_id,
+    order_type: item.order_type || "sale",
+    order_date: item.order_date,
+    delivery_date: item.delivery_date || "",
+    status: item.status,
+    payment_status: item.payment_status,
+    delivery_status: item.delivery_status,
+    notes: item.notes || "",
+  });
+
+  const existingItems = orderItems
+    .filter((orderItem) => orderItem.order_id === item.id)
+    .map((orderItem) => ({
+      product_name: orderItem.product_name,
+      quantity: Number(orderItem.quantity),
+      unit: orderItem.unit,
+      unit_price: Number(orderItem.unit_price),
+      notes: orderItem.notes || "",
+    }));
+
+  setOrderItemDrafts(existingItems);
+  setOrderItemForm({
+    product_name: "",
+    quantity: "1",
+    unit: "kg",
+    unit_price: "",
+    notes: "",
+  });
+  setEditingOrder(item.id);
+  setShowOrderForm(true);
 }
   
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
@@ -2207,6 +2549,253 @@ function openEditFinanceRecord(item: FinanceRecord) {
     </div>
   </>
 )}
+          {active === "orders" && (
+  <>
+    <div className="module-heading">
+      <div>
+        <h2>Müşteriler ve Siparişler</h2>
+        <p>Müşteri bilgilerini ve teslimat adreslerini yönetin.</p>
+      </div>
+      <button className="apiary-primary-button" onClick={openNewCustomer}>
+        + Müşteri Ekle
+      </button>
+    </div>
+
+    {showCustomerForm && (
+      <div className="apiary-form">
+        <h3>{editingCustomer ? "Müşteriyi Düzenle" : "Yeni Müşteri"}</h3>
+
+        <label>Ad Soyad</label>
+        <input value={customerForm.full_name}
+          onChange={(e) => setCustomerForm({ ...customerForm, full_name: e.target.value })} />
+
+        <label>Telefon</label>
+        <input value={customerForm.phone}
+          onChange={(e) => setCustomerForm({ ...customerForm, phone: e.target.value })} />
+
+        <label>İl</label>
+        <input value={customerForm.province}
+          onChange={(e) => setCustomerForm({ ...customerForm, province: e.target.value })} />
+
+        <label>İlçe</label>
+        <input value={customerForm.district}
+          onChange={(e) => setCustomerForm({ ...customerForm, district: e.target.value })} />
+
+        <label>Semt</label>
+        <input value={customerForm.semt}
+          onChange={(e) => setCustomerForm({ ...customerForm, semt: e.target.value })} />
+
+        <label>Mahalle</label>
+        <input value={customerForm.neighborhood}
+          onChange={(e) => setCustomerForm({ ...customerForm, neighborhood: e.target.value })} />
+
+        <label>Açık Adres</label>
+        <textarea value={customerForm.address}
+          onChange={(e) => setCustomerForm({ ...customerForm, address: e.target.value })} />
+
+        <label>Notlar</label>
+        <textarea value={customerForm.notes}
+          onChange={(e) => setCustomerForm({ ...customerForm, notes: e.target.value })} />
+
+        <button className="apiary-primary-button" onClick={saveCustomer}>Kaydet</button>
+        <button className="back-button" onClick={() => {
+          setShowCustomerForm(false);
+          setEditingCustomer(null);
+          setCustomerForm(emptyCustomerForm);
+        }}>Vazgeç</button>
+      </div>
+    )}
+
+    <div className="apiary-grid">
+      {customers.map((item) => (
+        <div className="apiary-card" key={item.id}>
+          <h3>{item.full_name}</h3>
+          <p>Telefon: {item.phone || "-"}</p>
+          <p>İl: {item.province || "-"}</p>
+          <p>İlçe: {item.district || "-"}</p>
+          <p>Semt: {item.semt || "-"}</p>
+          <p>Mahalle: {item.neighborhood || "-"}</p>
+          <p>Adres: {item.address || "-"}</p>
+          <p>Not: {item.notes || "-"}</p>
+          <button onClick={() => openEditCustomer(item)}>Düzenle</button>
+          <button onClick={() => deleteCustomer(item.id)}>Sil</button>
+        </div>
+      ))}
+
+      {customers.length === 0 && (
+        <p>Henüz müşteri kaydı eklenmemiş.</p>
+      )}
+    </div>
+  </>
+)}
+
+{active === "orders" && (
+  <>
+    <div className="module-heading">
+      <div>
+        <h2>Sipariş Yönetimi</h2>
+        <p>Müşteri siparişlerini, ürünleri ve teslimatları takip edin.</p>
+      </div>
+      <button className="apiary-primary-button" onClick={openNewOrder}>
+        + Yeni Sipariş
+      </button>
+    </div>
+
+    {showOrderForm && (
+      <div className="apiary-form">
+        <h3>{editingOrder ? "Siparişi Düzenle" : "Yeni Sipariş"}</h3>
+
+        <label>Müşteri</label>
+        <select
+          value={orderForm.customer_id}
+          onChange={(e) => setOrderForm({ ...orderForm, customer_id: e.target.value })}
+        >
+          <option value="">Müşteri seçin</option>
+          {customers.map((c) => (
+            <option key={c.id} value={c.id}>{c.full_name}</option>
+          ))}
+        </select>
+
+        <label>Sipariş Tarihi</label>
+        <input type="date" value={orderForm.order_date}
+          onChange={(e) => setOrderForm({ ...orderForm, order_date: e.target.value })} />
+
+        <label>Teslimat Tarihi</label>
+        <input type="date" value={orderForm.delivery_date}
+          onChange={(e) => setOrderForm({ ...orderForm, delivery_date: e.target.value })} />
+
+        <h3>Sipariş Ürünleri</h3>
+
+        <label>Ürün Adı</label>
+        <input value={orderItemForm.product_name}
+          onChange={(e) => setOrderItemForm({ ...orderItemForm, product_name: e.target.value })} />
+
+        <label>Miktar</label>
+        <input type="number" min="0.01" step="0.01"
+          value={orderItemForm.quantity}
+          onChange={(e) => setOrderItemForm({ ...orderItemForm, quantity: e.target.value })} />
+
+        <label>Birim</label>
+        <select value={orderItemForm.unit}
+          onChange={(e) => setOrderItemForm({ ...orderItemForm, unit: e.target.value })}>
+          <option value="kg">kg</option>
+          <option value="adet">Adet</option>
+          <option value="kavanoz">Kavanoz</option>
+          <option value="gram">Gram</option>
+          <option value="litre">Litre</option>
+        </select>
+
+        <label>Birim Fiyat (TL)</label>
+        <input type="number" min="0" step="0.01"
+          value={orderItemForm.unit_price}
+          onChange={(e) => setOrderItemForm({ ...orderItemForm, unit_price: e.target.value })} />
+
+        <label>Ürün Notu</label>
+        <input value={orderItemForm.notes}
+          onChange={(e) => setOrderItemForm({ ...orderItemForm, notes: e.target.value })} />
+
+        <button type="button" onClick={addOrderItem}>
+          + Ürünü Siparişe Ekle
+        </button>
+
+        {orderItemDrafts.map((item, index) => (
+          <div className="apiary-card" key={index}>
+            <p><strong>{item.product_name}</strong></p>
+            <p>{item.quantity} {item.unit} × {item.unit_price} TL</p>
+            <p>Ara toplam: {(item.quantity * item.unit_price).toLocaleString("tr-TR")} TL</p>
+            <button type="button" onClick={() => removeOrderItem(index)}>Ürünü Kaldır</button>
+          </div>
+        ))}
+
+        <h3>
+          Toplam: {orderItemDrafts.reduce(
+            (sum, item) => sum + item.quantity * item.unit_price, 0
+          ).toLocaleString("tr-TR")} TL
+        </h3>
+
+        <label>Sipariş Durumu</label>
+        <select value={orderForm.status}
+          onChange={(e) => setOrderForm({ ...orderForm, status: e.target.value })}>
+          <option>Beklemede</option>
+          <option>Onaylandı</option>
+          <option>Hazırlanıyor</option>
+          <option>Tamamlandı</option>
+          <option>İptal</option>
+        </select>
+
+        <label>Ödeme Durumu</label>
+        <select value={orderForm.payment_status}
+          onChange={(e) => setOrderForm({ ...orderForm, payment_status: e.target.value })}>
+          <option>Ödenmedi</option>
+          <option>Kısmi Ödendi</option>
+          <option>Ödendi</option>
+        </select>
+
+        <label>Teslimat Durumu</label>
+        <select value={orderForm.delivery_status}
+          onChange={(e) => setOrderForm({ ...orderForm, delivery_status: e.target.value })}>
+          <option>Bekliyor</option>
+          <option>Hazırlanıyor</option>
+          <option>Yola Çıktı</option>
+          <option>Teslim Edildi</option>
+        </select>
+
+        <label>Sipariş Notları</label>
+        <textarea value={orderForm.notes}
+          onChange={(e) => setOrderForm({ ...orderForm, notes: e.target.value })} />
+
+        <button className="apiary-primary-button" onClick={saveOrder}>
+          Siparişi Kaydet
+        </button>
+
+        <button className="back-button" onClick={() => {
+          setShowOrderForm(false);
+          setEditingOrder(null);
+          setOrderForm(emptyOrderForm);
+          setOrderItemDrafts([]);
+        }}>
+          Vazgeç
+        </button>
+      </div>
+    )}
+
+    <div className="apiary-grid">
+      {orders.map((item) => {
+        const customer = customers.find((c) => c.id === item.customer_id);
+        const products = orderItems.filter((p) => p.order_id === item.id);
+
+        return (
+          <div className="apiary-card" key={item.id}>
+            <h3>{customer?.full_name || "Müşteri bulunamadı"}</h3>
+            <p>Telefon: {customer?.phone || "-"}</p>
+            <p>Adres: {customer?.province || ""} {customer?.district || ""} {customer?.neighborhood || ""} {customer?.address || ""}</p>
+            <p>Sipariş Tarihi: {item.order_date}</p>
+            <p>Teslimat Tarihi: {item.delivery_date || "-"}</p>
+
+            <h4>Ürünler</h4>
+            {products.map((product) => (
+              <p key={product.id}>
+                {product.product_name}: {product.quantity} {product.unit} × {Number(product.unit_price).toLocaleString("tr-TR")} TL
+              </p>
+            ))}
+
+            <h3>Toplam: {Number(item.total_amount).toLocaleString("tr-TR")} TL</h3>
+            <p>Sipariş: {item.status}</p>
+            <p>Ödeme: {item.payment_status}</p>
+            <p>Teslimat: {item.delivery_status}</p>
+            <p>Not: {item.notes || "-"}</p>
+
+            <button onClick={() => openEditOrder(item)}>Düzenle</button>
+          </div>
+        );
+      })}
+
+      {orders.length === 0 && (
+        <p>Henüz sipariş kaydı bulunmuyor.</p>
+      )}
+    </div>
+  </>
+)}          
           {active === "finance" && (
   <>
     <div className="module-heading">
@@ -2328,7 +2917,7 @@ function openEditFinanceRecord(item: FinanceRecord) {
   </>
 )}
 
-         {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance"].includes(active) && (
+         {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance", "orders"].includes(active) && (
     <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
