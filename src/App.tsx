@@ -814,10 +814,10 @@ const [orderItemForm, setOrderItemForm] = useState({
     const broodFrames = colonyForm.brood_frames.trim() === "" ? 0 : Number(colonyForm.brood_frames);
     if (
       (strength !== null && (!Number.isFinite(strength) || strength < 0)) ||
-      !Number.isFinite(beeFrames) || beeFrames < 0 ||
-      !Number.isFinite(broodFrames) || broodFrames < 0
+      !Number.isInteger(beeFrames) || beeFrames < 0 ||
+      !Number.isInteger(broodFrames) || broodFrames < 0
     ) {
-      notify("Koloni gücü ve çerçeve sayıları geçerli, negatif olmayan sayılar olmalıdır.");
+      notify("Koloni gücü geçerli ve negatif olmayan bir sayı; çerçeve sayıları ise negatif olmayan tam sayılar olmalıdır.");
       return;
     }
 
@@ -985,13 +985,13 @@ const [orderItemForm, setOrderItemForm] = useState({
     }
 
     const frameCounts = [
-      Number(inspectionForm.bee_frames) || 0,
-      Number(inspectionForm.brood_frames) || 0,
-      Number(inspectionForm.honey_frames) || 0,
-      Number(inspectionForm.pollen_frames) || 0,
+      inspectionForm.bee_frames.trim() === "" ? 0 : Number(inspectionForm.bee_frames),
+      inspectionForm.brood_frames.trim() === "" ? 0 : Number(inspectionForm.brood_frames),
+      inspectionForm.honey_frames.trim() === "" ? 0 : Number(inspectionForm.honey_frames),
+      inspectionForm.pollen_frames.trim() === "" ? 0 : Number(inspectionForm.pollen_frames),
     ];
-    if (frameCounts.some((count) => !Number.isFinite(count) || count < 0)) {
-      notify("Kontrol çerçeve sayıları geçerli ve negatif olmayan sayılar olmalıdır.");
+    if (frameCounts.some((count) => !Number.isInteger(count) || count < 0)) {
+      notify("Kontrol çerçeve sayıları negatif olmayan tam sayılar olmalıdır.");
       return;
     }
 
