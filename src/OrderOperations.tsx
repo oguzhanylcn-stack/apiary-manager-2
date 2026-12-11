@@ -141,7 +141,7 @@ export default function OrderOperations({ orders, customers, orderItems, payment
             <td><strong>{money(Number(order.total_amount))}</strong></td>
             <td><strong>{money(paid)}</strong><small className={balance>0?"balance-open":"balance-paid"}>{balance>0?"Kalan "+money(balance):"Tam tahsilat"}</small></td>
             <td><div className="order-actions"><span className={"order-status "+(order.delivery_status==="Teslim Edildi"?"is-done":"is-waiting")}>{order.delivery_status}</span><button onClick={()=>setExpanded(expanded===order.id?null:order.id)} className="order-more"><ChevronDown size={15}/></button></div>
-              {expanded===order.id && <div className="order-action-menu"><button onClick={()=>onEdit(order)}>Siparişi düzenle</button>{balance>0&&<button onClick={()=>{setPaymentOrder(order);setPaymentAmount(String(balance));}}>Tahsilat al</button>}{order.delivery_status!=="Teslim Edildi"&&<button onClick={()=>void onDeliver(order)}><CheckCircle2 size={14}/> Teslim edildi olarak işaretle</button>}</div>}
+              {expanded===order.id && <div className="order-action-menu">{order.delivery_status !== "Teslim Edildi" && <button onClick={()=>onEdit(order)}>Siparişi düzenle</button>}{balance>0&&<button onClick={()=>{setPaymentOrder(order);setPaymentAmount(String(balance));}}>Tahsilat al</button>}{order.delivery_status!=="Teslim Edildi"&&<button onClick={()=>void onDeliver(order)}><CheckCircle2 size={14}/> Teslim edildi olarak işaretle</button>}</div>}
             </td>
           </tr>)}
         </tbody></table></div>
