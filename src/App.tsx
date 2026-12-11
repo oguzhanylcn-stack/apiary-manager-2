@@ -470,7 +470,8 @@ const [orderItemForm, setOrderItemForm] = useState({
 
   async function refreshData() {
     setDataLoading(true);
-    const loadErrors: string[] = [];
+    try {
+      const loadErrors: string[] = [];
 
     const [
       apiaryResult,
@@ -549,7 +550,12 @@ const [orderItemForm, setOrderItemForm] = useState({
     if (loadErrors.length > 0) {
       setNotice("Bazı veriler yüklenemedi: " + loadErrors.join(" | "));
     }
-    setDataLoading(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setNotice("Veriler yüklenirken beklenmeyen bir hata oluştu: " + message);
+    } finally {
+      setDataLoading(false);
+    }
   }
 
   async function handleAuth() {
