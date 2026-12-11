@@ -358,6 +358,8 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
+  const [reportStartDate, setReportStartDate] = useState("");
+  const [reportEndDate, setReportEndDate] = useState("");
 
   const [apiaryForm, setApiaryForm] = useState(emptyApiary);
   const [hiveForm, setHiveForm] = useState(emptyHive);
@@ -1532,6 +1534,23 @@ function openEditOrder(item: Order) {
 }
   
   const selectedHives = hives.filter((h) => h.apiary_id === colonyForm.apiary_id);
+   const isWithinReportDates = (date: string) => {
+    if (reportStartDate && date < reportStartDate) return false;
+    if (reportEndDate && date > reportEndDate) return false;
+    return true;
+  };
+
+  const reportFinanceRecords = financeRecords.filter((r) =>
+    isWithinReportDates(r.recorded_at)
+  );
+
+  const reportHarvestRecords = harvestRecords.filter((r) =>
+    isWithinReportDates(r.harvested_at)
+  );
+
+  const reportOrders = orders.filter((r) =>
+    isWithinReportDates(r.order_date)
+  );
 
   if (loading) {
     return <div className="loading-screen">Apiary Manager yükleniyor...</div>;
@@ -2924,75 +2943,99 @@ function openEditOrder(item: Order) {
       <div>
         <h2>Arıcılık Raporları</h2>
         <p>İşletmenin üretim, finans ve satış performansı.</p>
+        <div className="apiary-form">
+  <label>Başlangıç Tarihi</label>
+  <input
+    type="date"
+    value={reportStartDate}
+    onChange={(e) => setReportStartDate(e.target.value)}
+  />
+
+  <label>Bitiş Tarihi</label>
+  <input
+    type="date"
+    value={reportEndDate}
+    onChange={(e) => setReportEndDate(e.target.value)}
+  />
+
+  <button
+    type="button"
+    className="back-button"
+    onClick={() => {
+      setReportStartDate("");
+      setReportEndDate("");
+    }}
+  >
+    Tarih Filtresini Temizle
+  </button>
+</div>
       </div>
     </div>
 
-    <div className="apiary-grid">
-      <div className="apiary-card">
-        <h3>Toplam Gelir</h3>
-        <h2>
-          {financeRecords
-            .filter((r) => r.record_type === "income")
-            .reduce((sum, r) => sum + Number(r.amount), 0)
-            .toLocaleString("tr-TR")} TL
-        </h2>
-      </div>
+   <div className="apiary-grid">
+  <div className="apiary-card">
+    <h3>Toplam Gelir</h3>
+    <h2>
+      {reportFinanceRecords
+        .filter((r) => r.record_type === "income")
+        .reduce((sum, r) => sum + Number(r.amount), 0)
+        .toLocaleString("tr-TR")} TL
+    </h2>
+  </div>
 
-      <div className="apiary-card">
-        <h3>Toplam Gider</h3>
-        <h2>
-          {financeRecords
-            .filter((r) => r.record_type === "expense")
-            .reduce((sum, r) => sum + Number(r.amount), 0)
-            .toLocaleString("tr-TR")} TL
-        </h2>
-      </div>
+  <div className="apiary-card">
+    <h3>Toplam Gider</h3>
+    <h2>
+      {reportFinanceRecords
+        .filter((r) => r.record_type === "expense")
+        .reduce((sum, r) => sum + Number(r.amount), 0)
+        .toLocaleString("tr-TR")} TL
+    </h2>
+  </div>
 
-      <div className="apiary-card">
-        <h3>Net Kâr / Zarar</h3>
-        <h2>
-          {(
-            financeRecords
-              .filter((r) => r.record_type === "income")
-              .reduce((sum, r) => sum + Number(r.amount), 0) -
-            financeRecords
-              .filter((r) => r.record_type === "expense")
-              .reduce((sum, r) => sum + Number(r.amount), 0)
-          ).toLocaleString("tr-TR")} TL
-        </h2>
-      </div>
+  <div className="apiary-card">
+    <h3>Net Kâr / Zarar</h3>
+    <h2>
+      {(
+        reportFinanceRecords
+          .filter((r) => r.record_type === "income")
+          .reduce((sum, r) => sum + Number(r.amount), 0) -
+        reportFinanceRecords
+          .filter((r) => r.record_type === "expense")
+          .reduce((sum, r) => sum + Number(r.amount), 0)
+      ).toLocaleString("tr-TR")} TL
+    </h2>
+  </div>
 
-      <div className="apiary-card">
-        <h3>Toplam Bal Üretimi</h3>
-        <h2>
-          {harvestRecords
-            .reduce((sum, r) => sum + Number(r.amount_kg), 0)
-            .toLocaleString("tr-TR")} kg
-        </h2>
-      </div>
+  <div className="apiary-card">
+    <h3>Toplam Bal Üretimi</h3>
+    <h2>
+      {reportHarvestRecords
+        .reduce((sum, r) => sum + Number(r.amount_kg), 0)
+        .toLocaleString("tr-TR")} kg
+    </h2>
+  </div>
 
-      <div className="apiary-card">
-        <h3>Toplam Koloni</h3>
-        <h2>{colonies.length}</h2>
-      </div>
+  <div className="apiary-card">
+    <h3>Toplam Koloni</h3>
+    <h2>{colonies.length}</h2>
+  </div>
 
-      <div className="apiary-card">
-        <h3>Toplam Sipariş</h3>
-        <h2>{orders.length}</h2>
-      </div>
+  <div className="apiary-card">
+    <h3>Toplam Sipariş</h3>
+    <h2>{reportOrders.length}</h2>
+  </div>
 
-      <div className="apiary-card">
-        <h3>Siparişlerin Toplam Tutarı</h3>
-        <h2>
-          {orders
-            .reduce((sum, r) => sum + Number(r.total_amount), 0)
-            .toLocaleString("tr-TR")} TL
-        </h2>
-      </div>
-    </div>
-  </>
-)}
-          
+  <div className="apiary-card">
+    <h3>Siparişlerin Toplam Tutarı</h3>
+    <h2>
+      {reportOrders
+        .reduce((sum, r) => sum + Number(r.total_amount), 0)
+        .toLocaleString("tr-TR")} TL
+    </h2>
+  </div>
+</div>
+    
          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance", "orders", "reports"].includes(active) && (
     <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
