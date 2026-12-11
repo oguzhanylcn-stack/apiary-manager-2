@@ -1416,10 +1416,28 @@ function removeOrderItem(index: number) {
     return;
   }
 
+  const invalidItem = orderItemDrafts.some((item) =>
+    !item.product_name.trim() ||
+    !Number.isFinite(item.quantity) ||
+    item.quantity <= 0 ||
+    !Number.isFinite(item.unit_price) ||
+    item.unit_price < 0
+  );
+
+  if (invalidItem) {
+    notify("Ürün adı, miktar veya birim fiyat bilgilerini kontrol edin.");
+    return;
+  }
+
   const totalAmount = orderItemDrafts.reduce(
     (sum, item) => sum + item.quantity * item.unit_price,
     0
   );
+
+  if (!Number.isFinite(totalAmount)) {
+    notify("Sipariş toplamı hesaplanamadı. Ürün miktar ve fiyatlarını kontrol edin.");
+    return;
+  }
 
   const payload = {
     ...orderForm,
@@ -1428,57 +1446,127 @@ function removeOrderItem(index: number) {
     user_id: session?.user.id,
   };
 
-  let orderId = editingOrder;
+  const itemsPayload = (orderId: string) =>
+    orderItemDrafts.map((item) => ({
+      ...item,
+      order_id: orderId,
+      user_id: session?.user.id,
+      subtotal: item.quantity * item.unit_price,
+    }));
 
   if (editingOrder) {
-    const result = await supabase
+    const [previousOrderResult, oldItemsResult] = await Promise.all([
+      supabase
+        .from("orders")
+        .select("customer_id, order_type, order_date, delivery_date, status, payment_status, delivery_status, total_amount, notes")
+        .eq("id", editingOrder)
+        .single(),
+      supabase
+        .from("order_items")
+        .select("id")
+        .eq("order_id", editingOrder),
+    ]);
+
+    if (previousOrderResult.error || !previousOrderResult.data) {
+      notify("Mevcut sipariş bilgileri alınamadı: " + (previousOrderResult.error?.message || "Sipariş bulunamadı."));
+      return;
+    }
+
+    if (oldItemsResult.error) {
+      notify("Mevcut sipariş ürünleri okunamadı: " + oldItemsResult.error.message);
+      return;
+    }
+
+    const newItemsResult = await supabase
+      .from("order_items")
+      .insert(itemsPayload(editingOrder))
+      .select("id");
+
+    if (newItemsResult.error || !newItemsResult.data) {
+      notify("Yeni ürün satırları kaydedilemedi: " + (newItemsResult.error?.message || "Bilinmeyen hata"));
+      return;
+    }
+
+    const newItemIds = newItemsResult.data.map((item) => item.id);
+    const updateResult = await supabase
       .from("orders")
       .update(payload)
       .eq("id", editingOrder);
 
-    if (result.error) {
-      notify("Sipariş güncellenemedi: " + result.error.message);
+    if (updateResult.error) {
+      const cleanupResult = await supabase
+        .from("order_items")
+        .delete()
+        .in("id", newItemIds);
+
+      notify(
+        "Sipariş güncellenemedi: " + updateResult.error.message +
+        (cleanupResult.error ? " Yeni ürünlerin temizliği de başarısız oldu; lütfen siparişi kontrol edin." : " Eski sipariş ve ürünleri korundu.")
+      );
       return;
     }
 
-    const deleteResult = await supabase
-      .from("order_items")
-      .delete()
-      .eq("order_id", editingOrder);
+    const oldItemIds = oldItemsResult.data.map((item) => item.id);
+    if (oldItemIds.length > 0) {
+      const deleteOldResult = await supabase
+        .from("order_items")
+        .delete()
+        .in("id", oldItemIds);
 
-    if (deleteResult.error) {
-      notify("Eski ürünler güncellenemedi: " + deleteResult.error.message);
-      return;
+      if (deleteOldResult.error) {
+        const previousOrder = previousOrderResult.data;
+        const rollbackOrderResult = await supabase
+          .from("orders")
+          .update({
+            ...previousOrder,
+            user_id: session?.user.id,
+          })
+          .eq("id", editingOrder);
+
+        const cleanupResult = await supabase
+          .from("order_items")
+          .delete()
+          .in("id", newItemIds);
+
+        notify(
+          "Eski ürün satırları kaldırılamadı: " + deleteOldResult.error.message +
+          (rollbackOrderResult.error || cleanupResult.error
+            ? " Geri alma işlemi tam tamamlanamadı; siparişi kontrol edin."
+            : " Önceki sipariş bilgileri ve ürünleri korundu.")
+        );
+        return;
+      }
     }
   } else {
-    const result = await supabase
+    const orderResult = await supabase
       .from("orders")
       .insert(payload)
       .select("id")
       .single();
 
-    if (result.error || !result.data) {
-      notify("Sipariş kaydedilemedi: " + (result.error?.message || "Bilinmeyen hata"));
+    if (orderResult.error || !orderResult.data) {
+      notify("Sipariş kaydedilemedi: " + (orderResult.error?.message || "Bilinmeyen hata"));
       return;
     }
 
-    orderId = result.data.id;
-  }
+    const itemResult = await supabase
+      .from("order_items")
+      .insert(itemsPayload(orderResult.data.id));
 
-  const itemsPayload = orderItemDrafts.map((item) => ({
-    ...item,
-    order_id: orderId,
-    user_id: session?.user.id,
-    subtotal: item.quantity * item.unit_price,
-  }));
+    if (itemResult.error) {
+      const cleanupResult = await supabase
+        .from("orders")
+        .delete()
+        .eq("id", orderResult.data.id);
 
-  const itemResult = await supabase
-    .from("order_items")
-    .insert(itemsPayload);
-
-  if (itemResult.error) {
-    notify("Sipariş ürünleri kaydedilemedi: " + itemResult.error.message);
-    return;
+      notify(
+        "Sipariş ürünleri kaydedilemedi: " + itemResult.error.message +
+        (cleanupResult.error
+          ? " Oluşan boş sipariş otomatik silinemedi; lütfen sipariş listesini kontrol edin."
+          : " Eksik sipariş kaydı otomatik olarak temizlendi.")
+      );
+      return;
+    }
   }
 
   setShowOrderForm(false);
