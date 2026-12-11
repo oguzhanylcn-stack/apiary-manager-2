@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import WeatherPanel from "./WeatherPanel";
 
 function isValidDateValue(value: string): boolean {
   return value.trim() !== "" && !Number.isNaN(new Date(value).getTime());
@@ -1982,6 +1983,8 @@ function openEditOrder(item: Order) {
                 <h2>Arılığınıza hoş geldiniz</h2>
                 <p>Arılıklarınızın, kolonilerinizin, üretiminizin ve işletme hareketlerinizin genel durumu.</p>
               </div>
+
+              <WeatherPanel apiaries={apiaries} />
 
               <div className="stats-grid">
                 <div className="stat-card"><span>Arılık Sayısı</span><strong>{apiaries.length}</strong></div>
