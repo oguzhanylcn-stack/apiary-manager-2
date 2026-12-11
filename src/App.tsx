@@ -361,7 +361,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   const [active, setActive] = useState(() => {
-    const path = window.location.pathname.replace(/^\\/+|\\/+$/g, "");
+    const path = window.location.pathname.replace(/^\/+|\/+$/g, "");
     return menu.some((item) => item.id === path) ? path : "dashboard";
   });
   const [apiaries, setApiaries] = useState<Apiary[]>([]);
@@ -486,7 +486,7 @@ const [orderItemForm, setOrderItemForm] = useState({
 
   useEffect(() => {
     const handlePopState = () => {
-      const path = window.location.pathname.replace(/^\\/+|\\/+$/g, "");
+      const path = window.location.pathname.replace(/^\/+|\/+$/g, "");
       if (menu.some((item) => item.id === path)) {
         setActive(path);
       } else if (session?.user.id) {
@@ -510,7 +510,7 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
-    const section = path.replace(/^\\/+|\\/+$/g, "");
+    const section = path.replace(/^\/+|\/+$/g, "");
     if (path === "/" || path === "/login" || !menu.some((item) => item.id === section)) {
       window.history.replaceState({}, "", "/dashboard");
       setActive("dashboard");
