@@ -1552,6 +1552,14 @@ function openEditOrder(item: Order) {
     isWithinReportDates(r.order_date)
   );
 
+  const reportHealthRecords = healthRecords.filter((r) =>
+    isWithinReportDates(r.applied_at)
+  );
+
+  const reportFeedingRecords = feedingRecords.filter((r) =>
+    isWithinReportDates(r.fed_at)
+  );
+
   const monthlyFinanceReport = reportFinanceRecords.reduce((acc, record) => {
   const month = record.recorded_at.slice(0, 7);
 
@@ -3062,6 +3070,26 @@ function openEditOrder(item: Order) {
       .reduce((sum, r) => sum + Number(r.total_amount), 0)
       .toLocaleString("tr-TR")} TL
   </h2>
+</div>
+
+<div className="apiary-card">
+  <h3>Ödeme Bekleyen Sipariş</h3>
+  <h2>{reportOrders.filter((r) => r.payment_status !== "Ödendi").length}</h2>
+</div>
+
+<div className="apiary-card">
+  <h3>Teslimatı Bekleyen Sipariş</h3>
+  <h2>{reportOrders.filter((r) => r.delivery_status !== "Teslim Edildi").length}</h2>
+</div>
+
+<div className="apiary-card">
+  <h3>Sağlık Uygulaması</h3>
+  <h2>{reportHealthRecords.length}</h2>
+</div>
+
+<div className="apiary-card">
+  <h3>Besleme Kaydı</h3>
+  <h2>{reportFeedingRecords.length}</h2>
 </div>
      
   <div className="apiary-card">
