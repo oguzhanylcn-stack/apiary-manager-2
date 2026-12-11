@@ -470,6 +470,7 @@ const [orderItemForm, setOrderItemForm] = useState({
 
   async function refreshData() {
     setDataLoading(true);
+    const loadErrors: string[] = [];
 
     const [
       apiaryResult,
@@ -503,48 +504,51 @@ const [orderItemForm, setOrderItemForm] = useState({
       supabase.from("order_items").select("*").order("created_at", { ascending: false }),
     ]);
 
-    if (apiaryResult.error) setNotice(apiaryResult.error.message);
+    if (apiaryResult.error) loadErrors.push("Arılıklar: " + apiaryResult.error.message);
     else setApiaries((apiaryResult.data || []) as Apiary[]);
 
-    if (hiveResult.error) setNotice(hiveResult.error.message);
+    if (hiveResult.error) loadErrors.push("Kovanlar: " + hiveResult.error.message);
     else setHives((hiveResult.data || []) as Hive[]);
 
-    if (colonyResult.error) setNotice(colonyResult.error.message);
+    if (colonyResult.error) loadErrors.push("Koloniler: " + colonyResult.error.message);
     else setColonies((colonyResult.data || []) as Colony[]);
 
-    if (queenResult.error) setNotice(queenResult.error.message);
+    if (queenResult.error) loadErrors.push("Ana arılar: " + queenResult.error.message);
     else setQueens((queenResult.data || []) as Queen[]);
 
-    if (inspectionResult.error) setNotice(inspectionResult.error.message);
+    if (inspectionResult.error) loadErrors.push("Kontroller: " + inspectionResult.error.message);
     else setInspections((inspectionResult.data || []) as Inspection[]);
 
-    if (healthResult.error) setNotice(healthResult.error.message);
+    if (healthResult.error) loadErrors.push("Sağlık kayıtları: " + healthResult.error.message);
     else setHealthRecords((healthResult.data || []) as HealthRecord[]);
     
-    if (feedingResult.error) console.error(feedingResult.error);
+    if (feedingResult.error) loadErrors.push("Besleme kayıtları: " + feedingResult.error.message);
     else setFeedingRecords((feedingResult.data || []) as FeedingRecord[]);
     
-    if (harvestResult.error) console.error(harvestResult.error);
+    if (harvestResult.error) loadErrors.push("Hasat kayıtları: " + harvestResult.error.message);
     else setHarvestRecords((harvestResult.data || []) as HarvestRecord[]);
     
-    if (colonyEventResult.error) console.error(colonyEventResult.error);
+    if (colonyEventResult.error) loadErrors.push("Koloni olayları: " + colonyEventResult.error.message);
     else setColonyEvents((colonyEventResult.data || []) as ColonyEvent[]);
     
-    if (inventoryResult.error) console.error(inventoryResult.error);
+    if (inventoryResult.error) loadErrors.push("Envanter: " + inventoryResult.error.message);
     else setInventoryItems((inventoryResult.data || []) as InventoryItem[]);
     
-    if (financeResult.error) console.error(financeResult.error);
+    if (financeResult.error) loadErrors.push("Finans: " + financeResult.error.message);
     else setFinanceRecords((financeResult.data || []) as FinanceRecord[]);
     
-    if (customerResult.error) console.error(customerResult.error);
+    if (customerResult.error) loadErrors.push("Müşteriler: " + customerResult.error.message);
     else setCustomers((customerResult.data || []) as Customer[]);
 
-    if (orderResult.error) console.error(orderResult.error);
+    if (orderResult.error) loadErrors.push("Siparişler: " + orderResult.error.message);
     else setOrders((orderResult.data || []) as Order[]);
 
-    if (orderItemResult.error) console.error(orderItemResult.error);
+    if (orderItemResult.error) loadErrors.push("Sipariş ürünleri: " + orderItemResult.error.message);
     else setOrderItems((orderItemResult.data || []) as OrderItem[]);
     
+    if (loadErrors.length > 0) {
+      setNotice("Bazı veriler yüklenemedi: " + loadErrors.join(" | "));
+    }
     setDataLoading(false);
   }
 
