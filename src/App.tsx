@@ -3046,6 +3046,17 @@ function openEditOrder(item: Order) {
     onEdit={openEditOrder}
     onDeliver={markOrderDelivered}
     onPayment={recordOrderPayment}
+    showOrderForm={showOrderForm}
+    editingOrder={editingOrder}
+    orderForm={orderForm}
+    setOrderForm={setOrderForm}
+    orderItemForm={orderItemForm}
+    setOrderItemForm={setOrderItemForm}
+    orderItemDrafts={orderItemDrafts}
+    onAddItem={addOrderItem}
+    onRemoveItem={removeOrderItem}
+    onSaveOrder={saveOrder}
+    onCancelForm={() => { setShowOrderForm(false); setEditingOrder(null); setOrderForm(emptyOrderForm); setOrderItemDrafts([]); }}
   />
 )}
 
