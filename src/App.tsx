@@ -1552,6 +1552,22 @@ function openEditOrder(item: Order) {
     isWithinReportDates(r.order_date)
   );
 
+  const monthlyFinanceReport = reportFinanceRecords.reduce((acc, record) => {
+  const month = record.recorded_at.slice(0, 7);
+
+  if (!acc[month]) {
+    acc[month] = { income: 0, expense: 0 };
+  }
+
+  if (record.record_type === "income") {
+    acc[month].income += Number(record.amount);
+  } else if (record.record_type === "expense") {
+    acc[month].expense += Number(record.amount);
+  }
+
+  return acc;
+}, {} as Record<string, { income: number; expense: number }>);
+  
   if (loading) {
     return <div className="loading-screen">Apiary Manager yükleniyor...</div>;
   }
@@ -3033,6 +3049,32 @@ function openEditOrder(item: Order) {
         .reduce((sum, r) => sum + Number(r.total_amount), 0)
         .toLocaleString("tr-TR")} TL
      </h2>
+   </div>
+
+   <div className="apiary-card">
+     <h3>Aylık Gelir - Gider Raporu</h3>
+
+     {Object.entries(monthlyFinanceReport)
+       .sort(([a], [b]) => a.localeCompare(b))
+       .map(([month, values]) => (
+         <div key={month}>
+           <h4>
+             {new Date(month + "-01").toLocaleDateString("tr-TR", {
+               month: "long",
+               year: "numeric",
+             })}
+           </h4>
+           <p>Gelir: {values.income.toLocaleString("tr-TR")} TL</p>
+           <p>Gider: {values.expense.toLocaleString("tr-TR")} TL</p>
+           <p>
+             Net: {(values.income - values.expense).toLocaleString("tr-TR")} TL
+           </p>
+         </div>
+       ))}
+
+     {Object.keys(monthlyFinanceReport).length === 0 && (
+       <p>Seçilen tarih aralığında finans kaydı bulunmuyor.</p>
+     )}
    </div>
   </div>
   </>
