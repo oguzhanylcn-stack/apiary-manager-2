@@ -1651,14 +1651,32 @@ function openEditOrder(item: Order) {
             <>
               <div className="welcome">
                 <h2>Arılığınıza hoş geldiniz</h2>
-                <p>Arılıklarınızı, kovanlarınızı ve kolonilerinizi tek yerden yönetin.</p>
+                <p>Arılıklarınızın, kolonilerinizin, üretiminizin ve işletme hareketlerinizin genel durumu.</p>
               </div>
+
               <div className="stats-grid">
                 <div className="stat-card"><span>Arılık Sayısı</span><strong>{apiaries.length}</strong></div>
                 <div className="stat-card"><span>Kovan Sayısı</span><strong>{hives.length}</strong></div>
                 <div className="stat-card"><span>Koloni Sayısı</span><strong>{colonies.length}</strong></div>
                 <div className="stat-card"><span>Aktif Koloni</span><strong>{colonies.filter((c) => c.status === "active").length}</strong></div>
+                <div className="stat-card">
+                  <span>Toplam Bal Üretimi</span>
+                  <strong>{harvestRecords.reduce((sum, r) => sum + Number(r.amount_kg), 0).toLocaleString("tr-TR")} kg</strong>
+                </div>
+                <div className="stat-card">
+                  <span>Toplam Gelir</span>
+                  <strong>{financeRecords.filter((r) => r.record_type === "income").reduce((sum, r) => sum + Number(r.amount), 0).toLocaleString("tr-TR")} TL</strong>
+                </div>
+                <div className="stat-card">
+                  <span>Toplam Gider</span>
+                  <strong>{financeRecords.filter((r) => r.record_type === "expense").reduce((sum, r) => sum + Number(r.amount), 0).toLocaleString("tr-TR")} TL</strong>
+                </div>
+                <div className="stat-card">
+                  <span>Teslimatı Bekleyen Sipariş</span>
+                  <strong>{orders.filter((r) => r.delivery_status !== "Teslim Edildi").length}</strong>
+                </div>
               </div>
+
               <div className="dashboard-grid">
                 <div className="panel">
                   <h3>Hızlı İşlemler</h3>
@@ -1667,10 +1685,45 @@ function openEditOrder(item: Order) {
                   <button className="quick-link" onClick={() => setActive("colonies")}>Kolonileri Yönet</button>
                   <button className="quick-link" onClick={() => setActive("queens")}>Ana Arıları Yönet</button>
                   <button className="quick-link" onClick={() => setActive("inspections")}>Koloni Kontrolleri</button>
+                  <button className="quick-link" onClick={() => setActive("health")}>Sağlık ve Varroa Kayıtları</button>
+                  <button className="quick-link" onClick={() => setActive("feeding")}>Besleme Kayıtları</button>
+                  <button className="quick-link" onClick={() => setActive("harvest")}>Bal Hasadı Kayıtları</button>
+                  <button className="quick-link" onClick={() => setActive("finance")}>Finans Kayıtları</button>
+                  <button className="quick-link" onClick={() => setActive("orders")}>Siparişleri Yönet</button>
                 </div>
+
                 <div className="panel">
                   <h3>Arılık Özeti</h3>
-                  {apiaries.length === 0 ? <p>Henüz arılık eklenmemiş.</p> : apiaries.map((a) => <p key={a.id}><strong>{a.name}</strong> — {a.location}</p>)}
+                  {apiaries.length === 0 ? <p>Henüz arılık eklenmemiş.</p> : apiaries.map((a) => <p key={a.id}><strong>{a.name}</strong> — {a.location || "Konum belirtilmemiş"}</p>)}
+                  <h3>Koloni Durumu</h3>
+                  <p>Aktif: {colonies.filter((c) => c.status === "active").length}</p>
+                  <p>Diğer durumlar: {colonies.filter((c) => c.status !== "active").length}</p>
+                  <p>Boş kovan: {hives.filter((h) => h.status === "Boş").length}</p>
+                </div>
+              </div>
+
+              <div className="dashboard-grid">
+                <div className="panel">
+                  <h3>Son Koloni Kontrolü</h3>
+                  {inspections.length === 0 ? <p>Henüz kontrol kaydı yok.</p> : (
+                    <>
+                      <p><strong>{colonies.find((c) => c.id === inspections[0].colony_id)?.colony_code || "Koloni"}</strong></p>
+                      <p>Tarih: {new Date(inspections[0].inspected_at).toLocaleDateString("tr-TR")}</p>
+                      <p>Arı çerçevesi: {inspections[0].bee_frames ?? "-"} · Yavru çerçevesi: {inspections[0].brood_frames ?? "-"}</p>
+                      <button className="quick-link" onClick={() => setActive("inspections")}>Tüm kontrolleri gör</button>
+                    </>
+                  )}
+                </div>
+                <div className="panel">
+                  <h3>Son Besleme ve Sağlık İşlemleri</h3>
+                  {feedingRecords.length === 0 ? <p>Henüz besleme kaydı yok.</p> : (
+                    <p>Son besleme: {new Date(feedingRecords[0].fed_at).toLocaleDateString("tr-TR")} · {colonies.find((c) => c.id === feedingRecords[0].colony_id)?.colony_code || "Koloni"}</p>
+                  )}
+                  {healthRecords.length === 0 ? <p>Henüz sağlık uygulaması yok.</p> : (
+                    <p>Son sağlık uygulaması: {new Date(healthRecords[0].applied_at).toLocaleDateString("tr-TR")} · {healthRecords[0].product_name || healthRecords[0].category}</p>
+                  )}
+                  <button className="quick-link" onClick={() => setActive("health")}>Sağlık kayıtlarını aç</button>
+                  <button className="quick-link" onClick={() => setActive("feeding")}>Besleme kayıtlarını aç</button>
                 </div>
               </div>
             </>
