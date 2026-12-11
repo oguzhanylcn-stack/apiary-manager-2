@@ -24,7 +24,7 @@ const money = (v: number) => new Intl.NumberFormat("tr-TR",{style:"currency",cur
 const number = (v: any) => Number(v||0).toLocaleString("tr-TR",{maximumFractionDigits:2});
 const dateText = (v: any) => v ? new Date(v).toLocaleDateString("tr-TR") : "—";
 const dateTimeLocal = () => new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
-const titleCase = (v:string) => v.replaceAll("_"," ").replace(/\b\w/g,c=>c.toLocaleUpperCase("tr-TR"));
+const titleCase = (v:string) => v.replace(/_/g," ").replace(/\b\w/g,c=>c.toLocaleUpperCase("tr-TR"));
 
 const modules: Record<string,ModuleConfig> = {
   apiaries:{title:"Arılıklar",singular:"Arılık",description:"Arılık konumları, rakım ve bitki örtüsü kayıtları.",table:"apiaries",sort:"created_at",columns:[{key:"name",label:"Arılık"},{key:"location",label:"Konum"},{key:"altitude_m",label:"Rakım",format:v=>v?number(v)+" m":"—"},{key:"flora",label:"Flora"}],fields:[{key:"name",label:"Arılık adı",required:true},{key:"location",label:"Konum / mevki",placeholder:"Yazıcık, Niksar, Tokat"},{key:"altitude_m",label:"Rakım (m)",type:"number"},{key:"flora",label:"Flora"},{key:"notes",label:"Notlar",type:"textarea"}]},
