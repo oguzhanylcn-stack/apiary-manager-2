@@ -3033,8 +3033,10 @@ function openEditOrder(item: Order) {
         .reduce((sum, r) => sum + Number(r.total_amount), 0)
         .toLocaleString("tr-TR")} TL
     </h2>
-  </div>
-</div>
+   </div>
+  </>
+)}
+
     
          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance", "orders", "reports"].includes(active) && (
     <div className="module-placeholder">
