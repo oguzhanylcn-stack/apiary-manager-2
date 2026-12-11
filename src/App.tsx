@@ -606,10 +606,16 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
+    const altitude = apiaryForm.altitude_m.trim() === "" ? null : Number(apiaryForm.altitude_m);
+    if (altitude !== null && (!Number.isFinite(altitude) || altitude < 0)) {
+      notify("Rakım sıfır veya daha büyük geçerli bir sayı olmalıdır.");
+      return;
+    }
+
     const payload = {
       name: apiaryForm.name.trim(),
       location: apiaryForm.location,
-      altitude_m: apiaryForm.altitude_m ? Number(apiaryForm.altitude_m) : null,
+      altitude_m: altitude,
       flora: apiaryForm.flora,
       notes: apiaryForm.notes,
       user_id: session?.user.id,
@@ -748,15 +754,27 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
+    const strength = colonyForm.strength.trim() === "" ? null : Number(colonyForm.strength);
+    const beeFrames = colonyForm.bee_frames.trim() === "" ? 0 : Number(colonyForm.bee_frames);
+    const broodFrames = colonyForm.brood_frames.trim() === "" ? 0 : Number(colonyForm.brood_frames);
+    if (
+      (strength !== null && (!Number.isFinite(strength) || strength < 0)) ||
+      !Number.isFinite(beeFrames) || beeFrames < 0 ||
+      !Number.isFinite(broodFrames) || broodFrames < 0
+    ) {
+      notify("Koloni gücü ve çerçeve sayıları geçerli, negatif olmayan sayılar olmalıdır.");
+      return;
+    }
+
     const payload = {
       apiary_id: colonyForm.apiary_id,
       hive_id: colonyForm.hive_id || null,
       parent_colony_id: colonyForm.parent_colony_id || null,
       colony_code: colonyForm.colony_code.trim(),
       status: colonyForm.status,
-      strength: colonyForm.strength ? Number(colonyForm.strength) : null,
-      bee_frames: colonyForm.bee_frames ? Number(colonyForm.bee_frames) : 0,
-      brood_frames: colonyForm.brood_frames ? Number(colonyForm.brood_frames) : 0,
+      strength,
+      bee_frames: beeFrames,
+      brood_frames: broodFrames,
       started_at: colonyForm.started_at || null,
       origin: colonyForm.origin,
       notes: colonyForm.notes,
@@ -817,11 +835,17 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
+    const birthYear = queenForm.birth_year.trim() === "" ? null : Number(queenForm.birth_year);
+    if (birthYear !== null && (!Number.isInteger(birthYear) || birthYear < 1)) {
+      notify("Ana arı doğum yılı pozitif bir tam sayı olmalıdır.");
+      return;
+    }
+
     const payload = {
       colony_id: queenForm.colony_id,
       breed: queenForm.breed || null,
       marking: queenForm.marking || null,
-      birth_year: queenForm.birth_year ? Number(queenForm.birth_year) : null,
+      birth_year: birthYear,
       source: queenForm.source || null,
       introduced_on: queenForm.introduced_on || null,
       status: queenForm.status || "active",
@@ -895,6 +919,17 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
+    const frameCounts = [
+      Number(inspectionForm.bee_frames) || 0,
+      Number(inspectionForm.brood_frames) || 0,
+      Number(inspectionForm.honey_frames) || 0,
+      Number(inspectionForm.pollen_frames) || 0,
+    ];
+    if (frameCounts.some((count) => !Number.isFinite(count) || count < 0)) {
+      notify("Kontrol çerçeve sayıları geçerli ve negatif olmayan sayılar olmalıdır.");
+      return;
+    }
+
     const payload = {
       colony_id: inspectionForm.colony_id,
       inspected_at: inspectionForm.inspected_at,
@@ -902,10 +937,10 @@ const [orderItemForm, setOrderItemForm] = useState({
       eggs_seen: inspectionForm.eggs_seen,
       larvae_seen: inspectionForm.larvae_seen,
       capped_brood_seen: inspectionForm.capped_brood_seen,
-      bee_frames: Number(inspectionForm.bee_frames) || 0,
-      brood_frames: Number(inspectionForm.brood_frames) || 0,
-      honey_frames: Number(inspectionForm.honey_frames) || 0,
-      pollen_frames: Number(inspectionForm.pollen_frames) || 0,
+      bee_frames: frameCounts[0],
+      brood_frames: frameCounts[1],
+      honey_frames: frameCounts[2],
+      pollen_frames: frameCounts[3],
       temperament: inspectionForm.temperament,
       weather: inspectionForm.weather || null,
       notes: inspectionForm.notes || null,
@@ -1143,11 +1178,17 @@ async function deleteHarvest(id: string) {
     return;
   }
 
+  const eventDate = new Date(colonyEventForm.event_date);
+  if (Number.isNaN(eventDate.getTime())) {
+    notify("Koloni olayı için geçerli bir tarih girilmelidir.");
+    return;
+  }
+
   const payload = {
     colony_id: colonyEventForm.colony_id,
     related_colony_id: colonyEventForm.related_colony_id || null,
     event_type: colonyEventForm.event_type,
-    event_date: new Date(colonyEventForm.event_date).toISOString(),
+    event_date: eventDate.toISOString(),
     details: {},
     notes: colonyEventForm.notes || null,
     user_id: session?.user.id,
