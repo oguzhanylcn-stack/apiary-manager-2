@@ -2796,6 +2796,7 @@ function openEditOrder(item: Order) {
     </div>
   </>
 )}          
+          
           {active === "finance" && (
   <>
     <div className="module-heading">
@@ -2917,7 +2918,82 @@ function openEditOrder(item: Order) {
   </>
 )}
 
-         {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance", "orders"].includes(active) && (
+          {active === "reports" && (
+  <>
+    <div className="module-heading">
+      <div>
+        <h2>Arıcılık Raporları</h2>
+        <p>İşletmenin üretim, finans ve satış performansı.</p>
+      </div>
+    </div>
+
+    <div className="apiary-grid">
+      <div className="apiary-card">
+        <h3>Toplam Gelir</h3>
+        <h2>
+          {financeRecords
+            .filter((r) => r.record_type === "income")
+            .reduce((sum, r) => sum + Number(r.amount), 0)
+            .toLocaleString("tr-TR")} TL
+        </h2>
+      </div>
+
+      <div className="apiary-card">
+        <h3>Toplam Gider</h3>
+        <h2>
+          {financeRecords
+            .filter((r) => r.record_type === "expense")
+            .reduce((sum, r) => sum + Number(r.amount), 0)
+            .toLocaleString("tr-TR")} TL
+        </h2>
+      </div>
+
+      <div className="apiary-card">
+        <h3>Net Kâr / Zarar</h3>
+        <h2>
+          {(
+            financeRecords
+              .filter((r) => r.record_type === "income")
+              .reduce((sum, r) => sum + Number(r.amount), 0) -
+            financeRecords
+              .filter((r) => r.record_type === "expense")
+              .reduce((sum, r) => sum + Number(r.amount), 0)
+          ).toLocaleString("tr-TR")} TL
+        </h2>
+      </div>
+
+      <div className="apiary-card">
+        <h3>Toplam Bal Üretimi</h3>
+        <h2>
+          {harvestRecords
+            .reduce((sum, r) => sum + Number(r.amount_kg), 0)
+            .toLocaleString("tr-TR")} kg
+        </h2>
+      </div>
+
+      <div className="apiary-card">
+        <h3>Toplam Koloni</h3>
+        <h2>{colonies.length}</h2>
+      </div>
+
+      <div className="apiary-card">
+        <h3>Toplam Sipariş</h3>
+        <h2>{orders.length}</h2>
+      </div>
+
+      <div className="apiary-card">
+        <h3>Siparişlerin Toplam Tutarı</h3>
+        <h2>
+          {orders
+            .reduce((sum, r) => sum + Number(r.total_amount), 0)
+            .toLocaleString("tr-TR")} TL
+        </h2>
+      </div>
+    </div>
+  </>
+)}
+          
+         {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance", "orders", "reports"].includes(active) && (
     <div className="module-placeholder">
               <h2>{menu.find((m) => m.id === active)?.label}</h2>
               <p>Bu modül sonraki geliştirme aşamasında hazırlanacak.</p>
