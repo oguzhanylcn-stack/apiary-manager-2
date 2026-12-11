@@ -10,6 +10,16 @@ function isOptionalDateValue(value: string): boolean {
   return value.trim() === "" || isValidDateValue(value);
 }
 
+function localDateValue(date = new Date()): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+function localDateTimeValue(date = new Date()): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
 type Apiary = {
   id: string;
   name: string;
@@ -246,7 +256,7 @@ const emptyQueen = {
 
 const emptyInspection = {
   colony_id: "",
-  inspected_at: new Date().toISOString().slice(0, 10),
+  inspected_at: localDateValue(),
   queen_seen: true,
   eggs_seen: false,
   larvae_seen: false,
@@ -263,7 +273,7 @@ const emptyInspection = {
 
 const emptyHealthRecord = {
   colony_id: "",
-  applied_at: new Date().toISOString().slice(0, 10),
+  applied_at: localDateValue(),
   category: "varroa",
   product_name: "",
   active_ingredient: "",
@@ -277,7 +287,7 @@ const emptyHealthRecord = {
 
 const emptyFeedingRecord = {
   colony_id: "",
-  fed_at: new Date().toISOString().slice(0, 10),
+  fed_at: localDateValue(),
   feed_type: "syrup",
   product_name: "",
   amount: "",
@@ -291,7 +301,7 @@ const emptyFeedingRecord = {
 const emptyHarvestRecord = {
   apiary_id: "",
   colony_id: "",
-  harvested_at: new Date().toISOString().slice(0, 10),
+  harvested_at: localDateValue(),
   honey_type: "süzme",
   amount_kg: "",
   moisture_percent: "",
@@ -306,7 +316,7 @@ const emptyInventoryItem = {
   minimum_quantity: "0",
   unit_cost: "",
   supplier: "",
-  purchased_at: new Date().toISOString().slice(0, 10),
+  purchased_at: localDateValue(),
   notes: "",
 };
 
@@ -314,7 +324,7 @@ const emptyFinanceRecord = {
   record_type: "expense",
   category: "Diğer",
   amount: "",
-  recorded_at: new Date().toISOString().slice(0, 10),
+  recorded_at: localDateValue(),
   apiary_id: "",
   colony_id: "",
   description: "",
@@ -337,7 +347,7 @@ const emptyColonyEvent = {
   colony_id: "",
   related_colony_id: "",
   event_type: "oğul verme",
-  event_date: new Date().toISOString().slice(0, 16),
+  event_date: localDateTimeValue(),
   notes: "",
 };
 
@@ -394,7 +404,7 @@ export default function App() {
   const emptyOrderForm = {
   customer_id: "",
   order_type: "sale",
-  order_date: new Date().toISOString().slice(0, 10),
+  order_date: localDateValue(),
   delivery_date: "",
   status: "Beklemede",
   payment_status: "Ödenmedi",
@@ -952,7 +962,7 @@ const [orderItemForm, setOrderItemForm] = useState({
     setInspectionForm({
       ...emptyInspection,
       colony_id: colonies[0]?.id || "",
-      inspected_at: new Date().toISOString().slice(0, 10),
+      inspected_at: localDateValue(),
     });
     setShowInspectionForm(true);
   }
@@ -1048,7 +1058,7 @@ const [orderItemForm, setOrderItemForm] = useState({
     setHealthForm({
       ...emptyHealthRecord,
       colony_id: colonies[0]?.id || "",
-      applied_at: new Date().toISOString().slice(0, 10),
+      applied_at: localDateValue(),
     });
     setShowHealthForm(true);
   }
@@ -1856,7 +1866,7 @@ function openEditOrder(item: Order) {
   .sort((a, b) => b.totalKg - a.totalKg);
   
   if (loading) {
-    return <div className="loading-screen">Apiary Manager yükleniyor...</div>;
+    return <div className="loading-screen" role="status" aria-live="polite"><span className="loading-mark">🐝</span><strong>Apiary Manager</strong><span>Veriler hazırlanıyor...</span></div>;
   }
 
   if (!session) {
@@ -1892,11 +1902,19 @@ function openEditOrder(item: Order) {
           <div><strong>Apiary Manager</strong><small>2.0</small></div>
         </div>
         <div className="menu-caption">YÖNETİM</div>
-        {menu.map((item) => (
-          <button key={item.id} className={`nav-item ${active === item.id ? "active" : ""}`} onClick={() => setActive(item.id)}>
-            {item.label}
-          </button>
-        ))}
+        <nav className="main-navigation" aria-label="Ana menü">
+          {menu.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className={`nav-item ${active === item.id ? "active" : ""}`}
+              onClick={() => setActive(item.id)}
+              aria-current={active === item.id ? "page" : undefined}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
         <button className="logout-button" onClick={handleLogout}>Çıkış Yap</button>
       </aside>
 
@@ -1910,8 +1928,8 @@ function openEditOrder(item: Order) {
         </header>
 
         <section className="content">
-          {notice && <div className="notice">{notice}</div>}
-          {dataLoading && <p>Veriler yükleniyor...</p>}
+          {notice && <div className="notice" role="status" aria-live="polite">{notice}</div>}
+          {dataLoading && <p className="data-loading" role="status" aria-live="polite">Veriler yükleniyor...</p>}
 
           {active === "dashboard" && (
             <>
@@ -2510,7 +2528,7 @@ function openEditOrder(item: Order) {
                   onClick={() => {
                     setFeedingForm({
                       ...emptyFeedingRecord,
-                      fed_at: new Date().toISOString().slice(0, 10),
+                      fed_at: localDateValue(),
                     });
                     setEditingFeeding(null);
                     setShowFeedingForm(true);
@@ -2678,7 +2696,7 @@ function openEditOrder(item: Order) {
                   onClick={() => {
                     setHarvestForm({
                       ...emptyHarvestRecord,
-                      harvested_at: new Date().toISOString().slice(0, 10),
+                      harvested_at: localDateValue(),
                     });
                     setEditingHarvest(null);
                     setShowHarvestForm(true);
