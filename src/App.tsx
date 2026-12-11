@@ -360,7 +360,10 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const [active, setActive] = useState("dashboard");
+  const [active, setActive] = useState(() => {
+    const path = window.location.pathname.replace(/^\\/+|\\/+$/g, "");
+    return menu.some((item) => item.id === path) ? path : "dashboard";
+  });
   const [apiaries, setApiaries] = useState<Apiary[]>([]);
   const [hives, setHives] = useState<Hive[]>([]);
   const [colonies, setColonies] = useState<Colony[]>([]);
@@ -480,6 +483,48 @@ const [orderItemForm, setOrderItemForm] = useState({
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname.replace(/^\\/+|\\/+$/g, "");
+      if (menu.some((item) => item.id === path)) {
+        setActive(path);
+      } else if (session?.user.id) {
+        window.history.replaceState({}, "", "/dashboard");
+        setActive("dashboard");
+      } else {
+        window.history.replaceState({}, "", "/login");
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    if (loading) return;
+
+    const path = window.location.pathname;
+    if (!session?.user.id) {
+      if (path !== "/login") window.history.replaceState({}, "", "/login");
+      return;
+    }
+
+    const section = path.replace(/^\\/+|\\/+$/g, "");
+    if (path === "/" || path === "/login" || !menu.some((item) => item.id === section)) {
+      window.history.replaceState({}, "", "/dashboard");
+      setActive("dashboard");
+    } else {
+      setActive(section);
+    }
+  }, [loading, session?.user.id]);
+
+  function navigateToSection(section: string) {
+    if (!menu.some((item) => item.id === section)) return;
+    const path = `/${section}`;
+    if (window.location.pathname !== path) window.history.pushState({}, "", path);
+    setActive(section);
+  }
 
   useEffect(() => {
     if (session?.user.id) {
@@ -1908,7 +1953,7 @@ function openEditOrder(item: Order) {
               type="button"
               key={item.id}
               className={`nav-item ${active === item.id ? "active" : ""}`}
-              onClick={() => setActive(item.id)}
+              onClick={() => navigateToSection(item.id)}
               aria-current={active === item.id ? "page" : undefined}
             >
               {item.label}
