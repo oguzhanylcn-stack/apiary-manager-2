@@ -576,6 +576,7 @@ const [orderItemForm, setOrderItemForm] = useState({
       customerResult,
       orderResult,
       orderItemResult,
+      orderPaymentResult,
     ] = await Promise.all([
       supabase.from("apiaries").select("*").order("created_at"),
       supabase.from("hives").select("*").order("hive_number"),
@@ -637,6 +638,9 @@ const [orderItemForm, setOrderItemForm] = useState({
 
     if (orderItemResult.error) loadErrors.push("Sipariş ürünleri: " + orderItemResult.error.message);
     else setOrderItems((orderItemResult.data || []) as OrderItem[]);
+
+    if (orderPaymentResult.error) loadErrors.push("Sipariş tahsilatları: " + orderPaymentResult.error.message);
+    else setOrderPayments((orderPaymentResult.data || []) as OrderPayment[]);
     
     if (loadErrors.length > 0) {
       setNotice("Bazı veriler yüklenemedi: " + loadErrors.join(" | "));
