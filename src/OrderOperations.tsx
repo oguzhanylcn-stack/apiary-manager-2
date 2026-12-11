@@ -2,7 +2,7 @@ import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { ArrowDownToLine, CalendarDays, CheckCircle2, ChevronDown, CircleDollarSign, Clock3, MapPin, PackageCheck, Plus, Search, Truck, Wallet } from "lucide-react";
 
 type Customer = { id: string; full_name: string; phone: string | null; province: string | null; district: string | null; semt: string | null; neighborhood: string | null; address: string | null; notes: string | null };
-type Order = { id: string; customer_id: string; order_date: string; delivery_date: string | null; status: string; payment_status: string; delivery_status: string; total_amount: number; paid_amount?: number; notes: string | null };
+type Order = { id: string; customer_id: string; order_type: string; order_date: string; delivery_date: string | null; status: string; payment_status: string; delivery_status: string; total_amount: number; paid_amount?: number; notes: string | null };
 type OrderItem = { id: string; order_id: string; product_name: string; quantity: number; unit: string; unit_price: number; subtotal: number; notes: string | null };
 type Payment = { id: string; order_id: string; amount: number; paid_at: string; payment_method: string | null; notes: string | null };
 type Inventory = { id: string; name: string; quantity: number; unit: string; category: string };
