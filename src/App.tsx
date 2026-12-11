@@ -1567,6 +1567,19 @@ function openEditOrder(item: Order) {
 
   return acc;
 }, {} as Record<string, { income: number; expense: number }>);
+  const colonyYieldReport = colonies
+  .map((colony) => {
+    const totalKg = reportHarvestRecords
+      .filter((record) => record.colony_id === colony.id)
+      .reduce((sum, record) => sum + Number(record.amount_kg), 0);
+
+    return {
+      colonyId: colony.id,
+      colonyCode: colony.colony_code,
+      totalKg,
+    };
+  })
+  .sort((a, b) => b.totalKg - a.totalKg);
   
   if (loading) {
     return <div className="loading-screen">Apiary Manager yükleniyor...</div>;
@@ -3037,47 +3050,70 @@ function openEditOrder(item: Order) {
     <h2>{colonies.length}</h2>
   </div>
 
+     <div className="apiary-card">
+  <h3>Toplam Sipariş</h3>
+  <h2>{reportOrders.length}</h2>
+</div>
+
+<div className="apiary-card">
+  <h3>Siparişlerin Toplam Tutarı</h3>
+  <h2>
+    {reportOrders
+      .reduce((sum, r) => sum + Number(r.total_amount), 0)
+      .toLocaleString("tr-TR")} TL
+  </h2>
+</div>
+     
   <div className="apiary-card">
-    <h3>Toplam Sipariş</h3>
-    <h2>{reportOrders.length}</h2>
-  </div>
+  <h3>Aylık Gelir - Gider Raporu</h3>
 
-  <div className="apiary-card">
-    <h3>Siparişlerin Toplam Tutarı</h3>
-    <h2>
-      {reportOrders
-        .reduce((sum, r) => sum + Number(r.total_amount), 0)
-        .toLocaleString("tr-TR")} TL
-     </h2>
-   </div>
+  {Object.entries(monthlyFinanceReport)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, values]) => (
+      <div key={month}>
+        <h4>
+          {new Date(month + "-01").toLocaleDateString("tr-TR", {
+            month: "long",
+            year: "numeric",
+          })}
+        </h4>
+        <p>Gelir: {values.income.toLocaleString("tr-TR")} TL</p>
+        <p>Gider: {values.expense.toLocaleString("tr-TR")} TL</p>
+        <p>
+          Net: {(values.income - values.expense).toLocaleString("tr-TR")} TL
+        </p>
+      </div>
+    ))}
 
-   <div className="apiary-card">
-     <h3>Aylık Gelir - Gider Raporu</h3>
+  {Object.keys(monthlyFinanceReport).length === 0 && (
+    <p>Seçilen tarih aralığında finans kaydı bulunmuyor.</p>
+  )}
+</div>
 
-     {Object.entries(monthlyFinanceReport)
-       .sort(([a], [b]) => a.localeCompare(b))
-       .map(([month, values]) => (
-         <div key={month}>
-           <h4>
-             {new Date(month + "-01").toLocaleDateString("tr-TR", {
-               month: "long",
-               year: "numeric",
-             })}
-           </h4>
-           <p>Gelir: {values.income.toLocaleString("tr-TR")} TL</p>
-           <p>Gider: {values.expense.toLocaleString("tr-TR")} TL</p>
-           <p>
-             Net: {(values.income - values.expense).toLocaleString("tr-TR")} TL
-           </p>
-         </div>
-       ))}
+<div className="apiary-card">
+  <h3>Koloni Başına Bal Verimi</h3>
 
-     {Object.keys(monthlyFinanceReport).length === 0 && (
-       <p>Seçilen tarih aralığında finans kaydı bulunmuyor.</p>
-     )}
-   </div>
-  </div>
-  </>
+  {colonyYieldReport.map((item) => (
+    <div key={item.colonyId}>
+      <p>
+        <strong>{item.colonyCode}</strong>: {item.totalKg.toLocaleString("tr-TR")} kg
+      </p>
+    </div>
+  ))}
+
+  {colonyYieldReport.length > 0 && (
+    <p>
+      En yüksek verim: <strong>{colonyYieldReport[0].colonyCode}</strong>
+      {" "}({colonyYieldReport[0].totalKg.toLocaleString("tr-TR")} kg)
+    </p>
+  )}
+
+  {colonyYieldReport.length === 0 && (
+    <p>Henüz koloni bazlı hasat kaydı bulunmuyor.</p>
+  )}
+</div>
+</div>
+</>
 )}
     
          {!["dashboard", "apiaries", "hives", "colonies", "queens", "inspections", "health", "feeding", "harvest", "inventory", "finance", "orders", "reports"].includes(active) && (
