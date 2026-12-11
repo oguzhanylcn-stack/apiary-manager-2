@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { ArrowDownToLine, CalendarDays, CheckCircle2, ChevronDown, CircleDollarSign, Clock3, MapPin, PackageCheck, Plus, Search, Truck, Wallet } from "lucide-react";
 
 type Customer = { id: string; full_name: string; phone: string | null; province: string | null; district: string | null; semt: string | null; neighborhood: string | null; address: string | null; notes: string | null };
 type Order = { id: string; customer_id: string; order_date: string; delivery_date: string | null; status: string; payment_status: string; delivery_status: string; total_amount: number; paid_amount?: number; notes: string | null };
 type OrderItem = { id: string; order_id: string; product_name: string; quantity: number; unit: string; unit_price: number; subtotal: number; notes: string | null };
 type Payment = { id: string; order_id: string; amount: number; paid_at: string; payment_method: string | null; notes: string | null };
-type Inventory = { id: string; name: string; quantity: number; unit: string; category: string };
-type Props = { orders: Order[]; customers: Customer[]; orderItems: OrderItem[]; payments: Payment[]; inventory: Inventory[]; onNew: () => void; onEdit: (order: Order) => void; onDeliver: (order: Order) => Promise<void>; onPayment: (order: Order, amount: number, method: string, date: string, notes: string) => Promise<void> };
+type Inventory = { id: string; name: string; quantity: number; unit: string; category: string };\ntype OrderForm = { customer_id: string; order_type: string; order_date: string; delivery_date: string; status: string; payment_status: string; delivery_status: string; notes: string };\ntype ItemDraft = { product_name: string; quantity: number; unit: string; unit_price: number; notes: string };\ntype ItemForm = { product_name: string; quantity: string; unit: string; unit_price: string; notes: string };
+type Props = { orders: Order[]; customers: Customer[]; orderItems: OrderItem[]; payments: Payment[]; inventory: Inventory[]; onNew: () => void; onEdit: (order: Order) => void; onDeliver: (order: Order) => Promise<void>; onPayment: (order: Order, amount: number, method: string, date: string, notes: string) => Promise<void>; showOrderForm: boolean; editingOrder: string | null; orderForm: OrderForm; setOrderForm: Dispatch<SetStateAction<OrderForm>>; orderItemForm: ItemForm; setOrderItemForm: Dispatch<SetStateAction<ItemForm>>; orderItemDrafts: ItemDraft[]; onAddItem: () => void; onRemoveItem: (index: number) => void; onSaveOrder: () => Promise<void>; onCancelForm: () => void };
 
 const money = (n: number) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 2 }).format(n || 0);
 const dateTR = (s?: string | null) => s ? new Date(s + (s.length === 10 ? "T12:00:00" : "")).toLocaleDateString("tr-TR") : "Tarih yok";
@@ -41,7 +41,7 @@ function exportWorkbook(rows: Array<{ order: Order; customer: Customer; products
   URL.revokeObjectURL(url);
 }
 
-export default function OrderOperations({ orders, customers, orderItems, payments, inventory, onNew, onEdit, onDeliver, onPayment }: Props) {
+export default function OrderOperations({ orders, customers, orderItems, payments, inventory, onNew, onEdit, onDeliver, onPayment, showOrderForm, editingOrder, orderForm, setOrderForm, orderItemForm, setOrderItemForm, orderItemDrafts, onAddItem, onRemoveItem, onSaveOrder, onCancelForm }: Props) {
   const [query, setQuery] = useState("");
   const [province, setProvince] = useState("Tümü");
   const [district, setDistrict] = useState("Tümü");
@@ -147,6 +147,27 @@ export default function OrderOperations({ orders, customers, orderItems, payment
         </tbody></table></div>
       </section>)
     }
+    {showOrderForm && <div className="payment-overlay"><div className="order-form-dialog">
+      <button className="payment-close" onClick={onCancelForm}>×</button>
+      <div className="orders-eyebrow">SİPARİŞ KAYDI</div><h3>{editingOrder ? "Siparişi düzenle" : "Yeni sipariş oluştur"}</h3>
+      <div className="order-form-grid">
+        <label>Müşteri<select value={orderForm.customer_id} onChange={e=>setOrderForm(v=>({...v,customer_id:e.target.value}))}><option value="">Müşteri seçin</option>{customers.map(c=><option key={c.id} value={c.id}>{c.full_name} · {c.district || "İlçe yok"} / {c.semt || "Semt yok"}</option>)}</select></label>
+        <label>Sipariş tarihi<input type="date" value={orderForm.order_date} onChange={e=>setOrderForm(v=>({...v,order_date:e.target.value}))}/></label>
+        <label>Teslimat tarihi<input type="date" value={orderForm.delivery_date} onChange={e=>setOrderForm(v=>({...v,delivery_date:e.target.value}))}/></label>
+        <label>Sipariş durumu<select value={orderForm.status} onChange={e=>setOrderForm(v=>({...v,status:e.target.value}))}><option>Beklemede</option><option>Onaylandı</option><option>Hazırlanıyor</option><option>Tamamlandı</option><option>İptal</option></select></label>
+      </div>
+      <div className="order-form-section"><strong>Sipariş ürünleri</strong><div className="order-form-grid">
+        <label>Ürün adı<input value={orderItemForm.product_name} onChange={e=>setOrderItemForm(v=>({...v,product_name:e.target.value}))} placeholder="Örn. Süzme Bal"/></label>
+        <label>Miktar<input type="number" min="0.01" step="0.01" value={orderItemForm.quantity} onChange={e=>setOrderItemForm(v=>({...v,quantity:e.target.value}))}/></label>
+        <label>Birim<select value={orderItemForm.unit} onChange={e=>setOrderItemForm(v=>({...v,unit:e.target.value}))}><option value="kg">kg</option><option value="adet">Adet</option><option value="kavanoz">Kavanoz</option><option value="gram">Gram</option><option value="litre">Litre</option></select></label>
+        <label>Birim fiyat (TL)<input type="number" min="0" step="0.01" value={orderItemForm.unit_price} onChange={e=>setOrderItemForm(v=>({...v,unit_price:e.target.value}))}/></label>
+      </div><button className="orders-add-line" type="button" onClick={onAddItem}><Plus size={14}/> Ürünü ekle</button>
+      {orderItemDrafts.map((item,index)=><div className="order-draft-line" key={index}><span>{item.product_name} · {item.quantity} {item.unit} × {money(item.unit_price)}</span><b>{money(item.quantity*item.unit_price)}</b><button type="button" onClick={()=>onRemoveItem(index)}>Kaldır</button></div>)}
+      <div className="order-form-total"><span>Sipariş toplamı</span><strong>{money(orderItemDrafts.reduce((s,i)=>s+i.quantity*i.unit_price,0))}</strong></div></div>
+      <label className="order-notes-label">Sipariş notu<textarea value={orderForm.notes} onChange={e=>setOrderForm(v=>({...v,notes:e.target.value}))}/></label>
+      <p className="orders-managed-note">Tahsilat ve teslimat işlemleri sipariş kaydedildikten sonra sipariş listesinden yönetilir. Teslimatta bal stoğu otomatik düşülür.</p>
+      <div className="order-form-buttons"><button className="orders-new-button" onClick={()=>void onSaveOrder()}><CheckCircle2 size={15}/> Siparişi kaydet</button><button className="order-form-cancel" onClick={onCancelForm}>Vazgeç</button></div>
+    </div></div>}
     {paymentOrder && <div className="payment-overlay"><div className="payment-dialog">
       <button className="payment-close" onClick={()=>setPaymentOrder(null)}>×</button><div className="orders-eyebrow">SİPARİŞ TAHSİLATI</div><h3>{customersById.get(paymentOrder.customer_id)?.full_name || "Müşteri"}</h3>
       <p>Sipariş tutarı: <b>{money(Number(paymentOrder.total_amount))}</b></p>
