@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import WeatherPanel from "./WeatherPanel";
+import OrderOperations from "./OrderOperations";
 
 function isValidDateValue(value: string): boolean {
   return value.trim() !== "" && !Number.isNaN(new Date(value).getTime());
@@ -184,6 +185,8 @@ type Order = {
   total_amount: number;
   notes: string | null;
 };
+
+type OrderPayment = { id: string; order_id: string; amount: number; paid_at: string; payment_method: string | null; notes: string | null };
 
 type OrderItem = {
   id: string;
@@ -379,6 +382,7 @@ export default function App() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [orderPayments, setOrderPayments] = useState<OrderPayment[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [reportStartDate, setReportStartDate] = useState("");
   const [reportEndDate, setReportEndDate] = useState("");
@@ -546,6 +550,7 @@ const [orderItemForm, setOrderItemForm] = useState({
       setCustomers([]);
       setOrders([]);
       setOrderItems([]);
+      setOrderPayments([]);
       setColonyEvents([]);
     }
   }, [session?.user.id]);
@@ -586,6 +591,7 @@ const [orderItemForm, setOrderItemForm] = useState({
       supabase.from("customers").select("*").order("full_name"),
       supabase.from("orders").select("*").order("order_date", { ascending: false }),
       supabase.from("order_items").select("*").order("created_at", { ascending: false }),
+      supabase.from("order_payments").select("*").order("paid_at", { ascending: false }),
     ]);
 
     if (requestId !== refreshRequestRef.current) return;
@@ -1807,6 +1813,41 @@ function removeOrderItem(index: number) {
   notify("Sipariş kaydedildi.");
 }
 
+  async function markOrderDelivered(order: Order) {
+    if (order.delivery_status === "Teslim Edildi") return;
+    if (!window.confirm("Bu siparişi teslim edildi olarak işaretlemek istiyor musunuz? Eşleşen bal stoğu otomatik düşülecek.")) return;
+    const result = await supabase.from("orders")
+      .update({ delivery_status: "Teslim Edildi", status: "Tamamlandı" })
+      .eq("id", order.id);
+    if (result.error) {
+      notify("Teslimat tamamlanamadı: " + result.error.message);
+      return;
+    }
+    await refreshData();
+    notify("Teslimat tamamlandı; stok hareketi kaydedildi.");
+  }
+
+  async function recordOrderPayment(order: Order, amount: number, method: string, paidAt: string, notes: string) {
+    if (!session?.user.id || !Number.isFinite(amount) || amount <= 0) {
+      notify("Geçerli tahsilat tutarı girin.");
+      throw new Error("Geçersiz tahsilat.");
+    }
+    const result = await supabase.from("order_payments").insert({
+      user_id: session.user.id,
+      order_id: order.id,
+      amount,
+      paid_at: paidAt,
+      payment_method: method,
+      notes: notes || null,
+    });
+    if (result.error) {
+      notify("Tahsilat kaydedilemedi: " + result.error.message);
+      throw new Error(result.error.message);
+    }
+    await refreshData();
+    notify("Tahsilat kaydedildi; finans gelirine otomatik eklendi.");
+  }
+
   function openNewOrder() {
   setOrderForm(emptyOrderForm);
   setOrderItemDrafts([]);
@@ -2991,253 +3032,19 @@ function openEditOrder(item: Order) {
   </>
 )}
           {active === "orders" && (
-  <>
-    <div className="module-heading">
-      <div>
-        <h2>Müşteriler ve Siparişler</h2>
-        <p>Müşteri bilgilerini ve teslimat adreslerini yönetin.</p>
-      </div>
-      <button className="apiary-primary-button" onClick={openNewCustomer}>
-        + Müşteri Ekle
-      </button>
-    </div>
-
-    {showCustomerForm && (
-      <div className="apiary-form">
-        <h3>{editingCustomer ? "Müşteriyi Düzenle" : "Yeni Müşteri"}</h3>
-
-        <label>Ad Soyad</label>
-        <input value={customerForm.full_name}
-          onChange={(e) => setCustomerForm({ ...customerForm, full_name: e.target.value })} />
-
-        <label>Telefon</label>
-        <input value={customerForm.phone}
-          onChange={(e) => setCustomerForm({ ...customerForm, phone: e.target.value })} />
-
-        <label>İl</label>
-        <input value={customerForm.province}
-          onChange={(e) => setCustomerForm({ ...customerForm, province: e.target.value })} />
-
-        <label>İlçe</label>
-        <input value={customerForm.district}
-          onChange={(e) => setCustomerForm({ ...customerForm, district: e.target.value })} />
-
-        <label>Semt</label>
-        <input value={customerForm.semt}
-          onChange={(e) => setCustomerForm({ ...customerForm, semt: e.target.value })} />
-
-        <label>Mahalle</label>
-        <input value={customerForm.neighborhood}
-          onChange={(e) => setCustomerForm({ ...customerForm, neighborhood: e.target.value })} />
-
-        <label>Açık Adres</label>
-        <textarea value={customerForm.address}
-          onChange={(e) => setCustomerForm({ ...customerForm, address: e.target.value })} />
-
-        <label>Notlar</label>
-        <textarea value={customerForm.notes}
-          onChange={(e) => setCustomerForm({ ...customerForm, notes: e.target.value })} />
-
-        <button className="apiary-primary-button" onClick={saveCustomer}>Kaydet</button>
-        <button className="back-button" onClick={() => {
-          setShowCustomerForm(false);
-          setEditingCustomer(null);
-          setCustomerForm(emptyCustomerForm);
-        }}>Vazgeç</button>
-      </div>
-    )}
-
-    <div className="apiary-grid">
-      {customers.map((item) => (
-        <div className="apiary-card" key={item.id}>
-          <h3>{item.full_name}</h3>
-          <p>Telefon: {item.phone || "-"}</p>
-          <p>İl: {item.province || "-"}</p>
-          <p>İlçe: {item.district || "-"}</p>
-          <p>Semt: {item.semt || "-"}</p>
-          <p>Mahalle: {item.neighborhood || "-"}</p>
-          <p>Adres: {item.address || "-"}</p>
-          <p>Not: {item.notes || "-"}</p>
-          <button onClick={() => openEditCustomer(item)}>Düzenle</button>
-          <button onClick={() => deleteCustomer(item.id)}>Sil</button>
-        </div>
-      ))}
-
-      {customers.length === 0 && (
-        <p>Henüz müşteri kaydı eklenmemiş.</p>
-      )}
-    </div>
-  </>
+  <OrderOperations
+    orders={orders}
+    customers={customers}
+    orderItems={orderItems}
+    payments={orderPayments}
+    inventory={inventoryItems}
+    onNew={openNewOrder}
+    onEdit={openEditOrder}
+    onDeliver={markOrderDelivered}
+    onPayment={recordOrderPayment}
+  />
 )}
 
-{active === "orders" && (
-  <>
-    <div className="module-heading">
-      <div>
-        <h2>Sipariş Yönetimi</h2>
-        <p>Müşteri siparişlerini, ürünleri ve teslimatları takip edin.</p>
-      </div>
-      <button className="apiary-primary-button" onClick={openNewOrder}>
-        + Yeni Sipariş
-      </button>
-    </div>
-
-    {showOrderForm && (
-      <div className="apiary-form">
-        <h3>{editingOrder ? "Siparişi Düzenle" : "Yeni Sipariş"}</h3>
-
-        <label>Müşteri</label>
-        <select
-          value={orderForm.customer_id}
-          onChange={(e) => setOrderForm({ ...orderForm, customer_id: e.target.value })}
-        >
-          <option value="">Müşteri seçin</option>
-          {customers.map((c) => (
-            <option key={c.id} value={c.id}>{c.full_name}</option>
-          ))}
-        </select>
-
-        <label>Sipariş Tarihi</label>
-        <input type="date" value={orderForm.order_date}
-          onChange={(e) => setOrderForm({ ...orderForm, order_date: e.target.value })} />
-
-        <label>Teslimat Tarihi</label>
-        <input type="date" value={orderForm.delivery_date}
-          onChange={(e) => setOrderForm({ ...orderForm, delivery_date: e.target.value })} />
-
-        <h3>Sipariş Ürünleri</h3>
-
-        <label>Ürün Adı</label>
-        <input value={orderItemForm.product_name}
-          onChange={(e) => setOrderItemForm({ ...orderItemForm, product_name: e.target.value })} />
-
-        <label>Miktar</label>
-        <input type="number" min="0.01" step="0.01"
-          value={orderItemForm.quantity}
-          onChange={(e) => setOrderItemForm({ ...orderItemForm, quantity: e.target.value })} />
-
-        <label>Birim</label>
-        <select value={orderItemForm.unit}
-          onChange={(e) => setOrderItemForm({ ...orderItemForm, unit: e.target.value })}>
-          <option value="kg">kg</option>
-          <option value="adet">Adet</option>
-          <option value="kavanoz">Kavanoz</option>
-          <option value="gram">Gram</option>
-          <option value="litre">Litre</option>
-        </select>
-
-        <label>Birim Fiyat (TL)</label>
-        <input type="number" min="0" step="0.01"
-          value={orderItemForm.unit_price}
-          onChange={(e) => setOrderItemForm({ ...orderItemForm, unit_price: e.target.value })} />
-
-        <label>Ürün Notu</label>
-        <input value={orderItemForm.notes}
-          onChange={(e) => setOrderItemForm({ ...orderItemForm, notes: e.target.value })} />
-
-        <button type="button" onClick={addOrderItem}>
-          + Ürünü Siparişe Ekle
-        </button>
-
-        {orderItemDrafts.map((item, index) => (
-          <div className="apiary-card" key={index}>
-            <p><strong>{item.product_name}</strong></p>
-            <p>{item.quantity} {item.unit} × {item.unit_price} TL</p>
-            <p>Ara toplam: {(item.quantity * item.unit_price).toLocaleString("tr-TR")} TL</p>
-            <button type="button" onClick={() => removeOrderItem(index)}>Ürünü Kaldır</button>
-          </div>
-        ))}
-
-        <h3>
-          Toplam: {orderItemDrafts.reduce(
-            (sum, item) => sum + item.quantity * item.unit_price, 0
-          ).toLocaleString("tr-TR")} TL
-        </h3>
-
-        <label>Sipariş Durumu</label>
-        <select value={orderForm.status}
-          onChange={(e) => setOrderForm({ ...orderForm, status: e.target.value })}>
-          <option>Beklemede</option>
-          <option>Onaylandı</option>
-          <option>Hazırlanıyor</option>
-          <option>Tamamlandı</option>
-          <option>İptal</option>
-        </select>
-
-        <label>Ödeme Durumu</label>
-        <select value={orderForm.payment_status}
-          onChange={(e) => setOrderForm({ ...orderForm, payment_status: e.target.value })}>
-          <option>Ödenmedi</option>
-          <option>Kısmi Ödendi</option>
-          <option>Ödendi</option>
-        </select>
-
-        <label>Teslimat Durumu</label>
-        <select value={orderForm.delivery_status}
-          onChange={(e) => setOrderForm({ ...orderForm, delivery_status: e.target.value })}>
-          <option>Bekliyor</option>
-          <option>Hazırlanıyor</option>
-          <option>Yola Çıktı</option>
-          <option>Teslim Edildi</option>
-        </select>
-
-        <label>Sipariş Notları</label>
-        <textarea value={orderForm.notes}
-          onChange={(e) => setOrderForm({ ...orderForm, notes: e.target.value })} />
-
-        <button className="apiary-primary-button" onClick={saveOrder}>
-          Siparişi Kaydet
-        </button>
-
-        <button className="back-button" onClick={() => {
-          setShowOrderForm(false);
-          setEditingOrder(null);
-          setOrderForm(emptyOrderForm);
-          setOrderItemDrafts([]);
-        }}>
-          Vazgeç
-        </button>
-      </div>
-    )}
-
-    <div className="apiary-grid">
-      {orders.map((item) => {
-        const customer = customers.find((c) => c.id === item.customer_id);
-        const products = orderItems.filter((p) => p.order_id === item.id);
-
-        return (
-          <div className="apiary-card" key={item.id}>
-            <h3>{customer?.full_name || "Müşteri bulunamadı"}</h3>
-            <p>Telefon: {customer?.phone || "-"}</p>
-            <p>Adres: {customer?.province || ""} {customer?.district || ""} {customer?.neighborhood || ""} {customer?.address || ""}</p>
-            <p>Sipariş Tarihi: {item.order_date}</p>
-            <p>Teslimat Tarihi: {item.delivery_date || "-"}</p>
-
-            <h4>Ürünler</h4>
-            {products.map((product) => (
-              <p key={product.id}>
-                {product.product_name}: {product.quantity} {product.unit} × {Number(product.unit_price).toLocaleString("tr-TR")} TL
-              </p>
-            ))}
-
-            <h3>Toplam: {Number(item.total_amount).toLocaleString("tr-TR")} TL</h3>
-            <p>Sipariş: {item.status}</p>
-            <p>Ödeme: {item.payment_status}</p>
-            <p>Teslimat: {item.delivery_status}</p>
-            <p>Not: {item.notes || "-"}</p>
-
-            <button onClick={() => openEditOrder(item)}>Düzenle</button>
-          </div>
-        );
-      })}
-
-      {orders.length === 0 && (
-        <p>Henüz sipariş kaydı bulunmuyor.</p>
-      )}
-    </div>
-  </>
-)}          
-          
           {active === "finance" && (
   <>
     <div className="module-heading">
