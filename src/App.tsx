@@ -1,6 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+
+function isValidDateValue(value: string): boolean {
+  return value.trim() !== "" && !Number.isNaN(new Date(value).getTime());
+}
+
+function isOptionalDateValue(value: string): boolean {
+  return value.trim() === "" || isValidDateValue(value);
+}
 
 type Apiary = {
   id: string;
@@ -433,24 +441,42 @@ const [orderItemForm, setOrderItemForm] = useState({
   const [showHealthForm, setShowHealthForm] = useState(false);
 
   const [notice, setNotice] = useState("");
+  const noticeTimerRef = useRef<number | null>(null);
+  const refreshRequestRef = useRef(0);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
-
+    let mounted = true;
     const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession);
+      if (mounted) setSession(newSession);
     });
 
-    return () => data.subscription.unsubscribe();
+    supabase.auth.getSession()
+      .then(({ data: sessionData, error }) => {
+        if (!mounted) return;
+        if (error) setMessage("Oturum bilgisi alınamadı: " + error.message);
+        setSession(sessionData.session);
+        setLoading(false);
+      })
+      .catch((error) => {
+        if (!mounted) return;
+        const detail = error instanceof Error ? error.message : String(error);
+        setMessage("Oturum kontrol edilemedi: " + detail);
+        setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+      data.subscription.unsubscribe();
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
     if (session?.user.id) {
       refreshData();
     } else {
+      refreshRequestRef.current += 1;
+      setDataLoading(false);
       setApiaries([]);
       setHives([]);
       setColonies([]);
@@ -469,6 +495,7 @@ const [orderItemForm, setOrderItemForm] = useState({
   }, [session?.user.id]);
 
   async function refreshData() {
+    const requestId = ++refreshRequestRef.current;
     setDataLoading(true);
     try {
       const loadErrors: string[] = [];
@@ -504,6 +531,8 @@ const [orderItemForm, setOrderItemForm] = useState({
       supabase.from("orders").select("*").order("order_date", { ascending: false }),
       supabase.from("order_items").select("*").order("created_at", { ascending: false }),
     ]);
+
+    if (requestId !== refreshRequestRef.current) return;
 
     if (apiaryResult.error) loadErrors.push("Arılıklar: " + apiaryResult.error.message);
     else setApiaries((apiaryResult.data || []) as Apiary[]);
@@ -551,35 +580,56 @@ const [orderItemForm, setOrderItemForm] = useState({
       setNotice("Bazı veriler yüklenemedi: " + loadErrors.join(" | "));
     }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setNotice("Veriler yüklenirken beklenmeyen bir hata oluştu: " + message);
+      if (requestId === refreshRequestRef.current) {
+        const message = error instanceof Error ? error.message : String(error);
+        notify("Veriler yüklenirken beklenmeyen bir hata oluştu: " + message);
+      }
     } finally {
-      setDataLoading(false);
+      if (requestId === refreshRequestRef.current) setDataLoading(false);
     }
   }
 
   async function handleAuth() {
+    if (!email.trim() || !password) {
+      setMessage("E-posta ve şifre alanlarını doldurun.");
+      return;
+    }
+
     setBusy(true);
     setMessage("");
+    try {
+      const result = isSignup
+        ? await supabase.auth.signUp({ email: email.trim(), password })
+        : await supabase.auth.signInWithPassword({ email: email.trim(), password });
 
-    const result = isSignup
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
-
-    if (result.error) setMessage(result.error.message);
-    else if (isSignup)
-      setMessage("Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunuzu kontrol edin.");
-
-    setBusy(false);
+      if (result.error) setMessage(result.error.message);
+      else if (isSignup)
+        setMessage("Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunuzu kontrol edin.");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setMessage("Kimlik doğrulama işlemi tamamlanamadı: " + detail);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleLogout() {
-    await supabase.auth.signOut();
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) notify("Oturum kapatılamadı: " + error.message);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      notify("Oturum kapatılamadı: " + detail);
+    }
   }
 
   function notify(text: string) {
     setNotice(text);
-    window.setTimeout(() => setNotice(""), 4000);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice("");
+      noticeTimerRef.current = null;
+    }, 4000);
   }
 
   function openNewApiary() {
@@ -686,6 +736,11 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
+    if (!isOptionalDateValue(hiveForm.installed_at)) {
+      notify("Kovan yerleştirme tarihi geçerli olmalıdır.");
+      return;
+    }
+
     const payload = {
       apiary_id: hiveForm.apiary_id,
       hive_number: hiveForm.hive_number.trim(),
@@ -766,6 +821,11 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
+    if (!isOptionalDateValue(colonyForm.started_at)) {
+      notify("Koloni başlangıç tarihi geçerli olmalıdır.");
+      return;
+    }
+
     const payload = {
       apiary_id: colonyForm.apiary_id,
       hive_id: colonyForm.hive_id || null,
@@ -836,8 +896,13 @@ const [orderItemForm, setOrderItemForm] = useState({
     }
 
     const birthYear = queenForm.birth_year.trim() === "" ? null : Number(queenForm.birth_year);
-    if (birthYear !== null && (!Number.isInteger(birthYear) || birthYear < 1)) {
-      notify("Ana arı doğum yılı pozitif bir tam sayı olmalıdır.");
+    if (birthYear !== null && (!Number.isInteger(birthYear) || birthYear < 1 || birthYear > new Date().getFullYear())) {
+      notify("Ana arı doğum yılı geçerli bir tam sayı olmalı ve gelecek bir yıl olamaz.");
+      return;
+    }
+
+    if (!isOptionalDateValue(queenForm.introduced_on)) {
+      notify("Ana arının koloniye verildiği tarih geçerli olmalıdır.");
       return;
     }
 
@@ -914,7 +979,7 @@ const [orderItemForm, setOrderItemForm] = useState({
   }
 
   async function saveInspection() {
-    if (!inspectionForm.colony_id || !inspectionForm.inspected_at) {
+    if (!inspectionForm.colony_id || !isValidDateValue(inspectionForm.inspected_at)) {
       notify("Koloni ve kontrol tarihi zorunludur.");
       return;
     }
@@ -1007,8 +1072,13 @@ const [orderItemForm, setOrderItemForm] = useState({
   }
 
   async function saveHealth() {
-    if (!healthForm.colony_id || !healthForm.applied_at) {
+    if (!healthForm.colony_id || !isValidDateValue(healthForm.applied_at)) {
       notify("Koloni ve uygulama tarihi zorunludur.");
+      return;
+    }
+
+    if (!isOptionalDateValue(healthForm.withdrawal_until)) {
+      notify("Bal tüketim kısıtlama tarihi geçerli olmalıdır.");
       return;
     }
 
@@ -1058,7 +1128,7 @@ const [orderItemForm, setOrderItemForm] = useState({
   }
 
     async function saveFeeding() {
-    if (!feedingForm.colony_id || !feedingForm.fed_at) {
+    if (!feedingForm.colony_id || !isValidDateValue(feedingForm.fed_at)) {
       notify("Koloni ve besleme tarihi zorunludur.");
       return;
     }
@@ -1114,7 +1184,7 @@ const [orderItemForm, setOrderItemForm] = useState({
   }
 
   async function saveHarvest() {
-  if (!harvestForm.apiary_id || !harvestForm.harvested_at || !harvestForm.amount_kg) {
+  if (!harvestForm.apiary_id || !isValidDateValue(harvestForm.harvested_at) || !harvestForm.amount_kg) {
     notify("Arılık, hasat tarihi ve miktar zorunludur.");
     return;
   }
@@ -1249,6 +1319,11 @@ async function deleteColonyEvent(id: string) {
     return;
   }
 
+  if (!isOptionalDateValue(inventoryForm.purchased_at)) {
+    notify("Malzeme alış tarihi geçerli olmalıdır.");
+    return;
+  }
+
   const payload = {
     name: inventoryForm.name.trim(),
     category: inventoryForm.category,
@@ -1319,6 +1394,11 @@ function openEditInventoryItem(item: InventoryItem) {
   const financeAmount = Number(financeForm.amount);
   if (!financeForm.amount || !Number.isFinite(financeAmount) || financeAmount <= 0) {
     notify("Geçerli bir tutar giriniz.");
+    return;
+  }
+
+  if (!isValidDateValue(financeForm.recorded_at)) {
+    notify("Finans kayıt tarihi zorunlu ve geçerli olmalıdır.");
     return;
   }
 
@@ -1461,7 +1541,12 @@ function openEditCustomer(item: Customer) {
   const quantity = Number(orderItemForm.quantity);
   const unitPrice = Number(orderItemForm.unit_price);
 
-  if (quantity <= 0 || unitPrice < 0 || !Number.isFinite(quantity) || !Number.isFinite(unitPrice)) {
+  if (
+    !orderItemForm.quantity.trim() || !orderItemForm.unit_price.trim() ||
+    quantity <= 0 || unitPrice < 0 ||
+    !Number.isFinite(quantity) || !Number.isFinite(unitPrice) ||
+    !Number.isFinite(quantity * unitPrice)
+  ) {
     notify("Miktar ve birim fiyatı kontrol edin.");
     return;
   }
@@ -1520,6 +1605,11 @@ function removeOrderItem(index: number) {
 
   if (!Number.isFinite(totalAmount)) {
     notify("Sipariş toplamı hesaplanamadı. Ürün miktar ve fiyatlarını kontrol edin.");
+    return;
+  }
+
+  if (!isValidDateValue(orderForm.order_date) || !isOptionalDateValue(orderForm.delivery_date)) {
+    notify("Sipariş ve teslimat tarihlerini kontrol edin.");
     return;
   }
 
