@@ -1028,12 +1028,18 @@ const [orderItemForm, setOrderItemForm] = useState({
       return;
     }
 
+    const feedingAmount = feedingForm.amount ? Number(feedingForm.amount) : null;
+    if (feedingAmount !== null && (!Number.isFinite(feedingAmount) || feedingAmount <= 0)) {
+      notify("Besleme miktarı sıfırdan büyük geçerli bir sayı olmalıdır.");
+      return;
+    }
+
     const payload = {
       colony_id: feedingForm.colony_id,
       fed_at: feedingForm.fed_at,
       feed_type: feedingForm.feed_type,
       product_name: feedingForm.product_name || null,
-      amount: feedingForm.amount ? Number(feedingForm.amount) : null,
+      amount: feedingAmount,
       unit: feedingForm.unit || null,
       syrup_ratio: feedingForm.syrup_ratio || null,
       method: feedingForm.method || null,
@@ -1078,15 +1084,26 @@ const [orderItemForm, setOrderItemForm] = useState({
     return;
   }
 
+  const harvestAmount = Number(harvestForm.amount_kg);
+  const moisturePercent = harvestForm.moisture_percent ? Number(harvestForm.moisture_percent) : null;
+
+  if (!Number.isFinite(harvestAmount) || harvestAmount <= 0) {
+    notify("Hasat miktarı sıfırdan büyük geçerli bir sayı olmalıdır.");
+    return;
+  }
+
+  if (moisturePercent !== null && (!Number.isFinite(moisturePercent) || moisturePercent < 0 || moisturePercent > 100)) {
+    notify("Nem oranı 0 ile 100 arasında olmalıdır.");
+    return;
+  }
+
   const payload = {
     apiary_id: harvestForm.apiary_id,
     colony_id: harvestForm.colony_id || null,
     harvested_at: harvestForm.harvested_at,
     honey_type: harvestForm.honey_type,
-    amount_kg: Number(harvestForm.amount_kg),
-    moisture_percent: harvestForm.moisture_percent
-      ? Number(harvestForm.moisture_percent)
-      : null,
+    amount_kg: harvestAmount,
+    moisture_percent: moisturePercent,
     notes: harvestForm.notes || null,
     user_id: session?.user.id,
   };
@@ -1172,13 +1189,32 @@ async function deleteColonyEvent(id: string) {
     return;
   }
 
+  const quantity = Number(inventoryForm.quantity || 0);
+  const minimumQuantity = Number(inventoryForm.minimum_quantity || 0);
+  const unitCost = inventoryForm.unit_cost ? Number(inventoryForm.unit_cost) : null;
+
+  if (!Number.isFinite(quantity) || quantity < 0) {
+    notify("Stok miktarı sıfır veya daha büyük geçerli bir sayı olmalıdır.");
+    return;
+  }
+
+  if (!Number.isFinite(minimumQuantity) || minimumQuantity < 0) {
+    notify("Minimum stok miktarı sıfır veya daha büyük geçerli bir sayı olmalıdır.");
+    return;
+  }
+
+  if (unitCost !== null && (!Number.isFinite(unitCost) || unitCost < 0)) {
+    notify("Birim maliyet sıfır veya daha büyük geçerli bir sayı olmalıdır.");
+    return;
+  }
+
   const payload = {
     name: inventoryForm.name.trim(),
     category: inventoryForm.category,
-    quantity: Number(inventoryForm.quantity || 0),
+    quantity,
     unit: inventoryForm.unit,
-    minimum_quantity: Number(inventoryForm.minimum_quantity || 0),
-    unit_cost: inventoryForm.unit_cost ? Number(inventoryForm.unit_cost) : null,
+    minimum_quantity: minimumQuantity,
+    unit_cost: unitCost,
     supplier: inventoryForm.supplier || null,
     purchased_at: inventoryForm.purchased_at || null,
     notes: inventoryForm.notes || null,
@@ -1239,7 +1275,8 @@ function openEditInventoryItem(item: InventoryItem) {
 }
 
   async function saveFinanceRecord() {
-  if (!financeForm.amount || Number(financeForm.amount) <= 0) {
+  const financeAmount = Number(financeForm.amount);
+  if (!financeForm.amount || !Number.isFinite(financeAmount) || financeAmount <= 0) {
     notify("Geçerli bir tutar giriniz.");
     return;
   }
@@ -1247,7 +1284,7 @@ function openEditInventoryItem(item: InventoryItem) {
   const payload = {
     record_type: financeForm.record_type,
     category: financeForm.category,
-    amount: Number(financeForm.amount),
+    amount: financeAmount,
     recorded_at: financeForm.recorded_at,
     apiary_id: financeForm.apiary_id || null,
     colony_id: financeForm.colony_id || null,
